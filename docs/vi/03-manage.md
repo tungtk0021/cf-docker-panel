@@ -1,3 +1,93 @@
 # Quản lý
 
-> Chưa viết.
+Mở trang quản lý và đăng nhập. Phiên tự hết hạn sau 30 phút không dùng. Mỗi lúc chỉ chạy một thao tác.
+
+## Dịch vụ
+
+| Dịch vụ | Tên miền con mặc định | Công dụng | Tài khoản |
+| --- | --- | --- | --- |
+| Portainer | `portainer` | Quản lý container | tự tạo |
+| Nginx Proxy Manager | `npm` | Luật proxy bổ sung | tự tạo |
+| Uptime Kuma | `status` | Giám sát, cảnh báo | tạo tay |
+| Dozzle | `logs` | Xem log container | tự tạo |
+| File Browser | `files` | Quản lý file (`data/filebrowser/files`) | tự tạo |
+| Vaultwarden | `vault` | Quản lý mật khẩu | mời qua `/admin` |
+| n8n | `n8n` | Tự động hóa | tự tạo |
+
+- **Cài đặt:** sửa tên miền con, bấm **Cài đặt**. Nếu lỗi, bấm lại.
+- **Lưu:** đổi tên miền con hoặc bật/tắt Access.
+- **Gỡ:** giữ dữ liệu trong `data/<dịch vụ>/`, trừ khi tick **Xóa luôn dữ liệu**. Portainer và NPM không gỡ được.
+
+Dịch vụ chỉ được đưa ra Internet sau khi tạo tài khoản thành công. Mật khẩu của dịch vụ đổi ngay trong dịch vụ đó.
+
+### Vaultwarden
+
+1. Bấm **Hiện** để xem token quản trị.
+2. Mở `https://vault.<tên-miền>/admin`, nhập token, mời email của bạn.
+3. Mở trang chính của Vaultwarden và đăng ký bằng đúng email đó.
+
+## Gán tên miền
+
+Trỏ một tên miền bất kỳ tới một đích, không cần vào trang Cloudflare:
+
+| Đích | Địa chỉ |
+| --- | --- |
+| Máy khác trong mạng | `http://192.168.1.10:8080` |
+| Chương trình chạy trên máy chủ | `http://host.docker.internal:3000` (chương trình không được chỉ nghe trên `127.0.0.1`) |
+| Container khác | nối mạng rồi dùng `http://<tên-container>:<cổng>` |
+| Nginx Proxy Manager | `http://npm:80`, sau đó tạo Proxy Host cùng tên miền trong NPM |
+
+Nối một container có sẵn vào mạng của bộ cài:
+
+```bash
+sudo docker network connect cfp_edge TEN_CONTAINER
+```
+
+Đích HTTPS dùng chứng chỉ tự ký: tick ô tương ứng.
+
+### SSH qua tunnel
+
+Gán `ssh://host.docker.internal:22` và **bật Access**. Trên máy của bạn cần cài `cloudflared`:
+
+```bash
+ssh -o ProxyCommand="cloudflared access ssh --hostname ssh.example.com" user@ssh.example.com
+```
+
+## Bảo mật
+
+- Trang quản lý điều khiển được Docker, tức gần như quyền root. Chỉ mở qua tunnel khi bật Access.
+- Đổi mật khẩu trang quản lý (không đổi mật khẩu các dịch vụ):
+
+```bash
+sudo ./cfp reset-password
+```
+
+## Lệnh terminal
+
+| Lệnh | Tác dụng |
+| --- | --- |
+| `sudo ./cfp status` | Trạng thái và địa chỉ |
+| `sudo ./cfp setup` | Cài lần đầu trên terminal |
+| `sudo ./cfp up` | Áp dụng lại cấu hình đã lưu |
+| `sudo ./cfp backup` | Sao lưu |
+| `sudo ./cfp update` | Sao lưu rồi cập nhật dịch vụ |
+| `sudo ./cfp code` | Xem mã cài đặt |
+
+## Cập nhật
+
+Phiên bản dịch vụ được ghim trong `apps/*/compose.yaml`. **Cập nhật dịch vụ** tải đúng các phiên bản đó, nên muốn có bản mới hơn thì lấy mã mới (`sudo git pull` rồi `sudo ./install.sh`) hoặc tự sửa số phiên bản. Đọc ghi chú phát hành trước khi nâng phiên bản lớn.
+
+## Gỡ toàn bộ
+
+Chưa có lệnh gỡ tự động. Làm theo thứ tự:
+
+1. Sao lưu nếu cần.
+2. Trên trang quản lý: gỡ các dịch vụ tùy chọn và các tên miền đã gán.
+3. Dừng và xóa container:
+
+```bash
+sudo docker ps -aq --filter "name=^cfp-" | xargs -r sudo docker rm -f
+```
+
+4. Trên Cloudflare: xóa tunnel `cfp-...`, các bản ghi DNS còn lại và ứng dụng Access.
+5. Xóa thư mục dự án và mạng `cfp_edge`.

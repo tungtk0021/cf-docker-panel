@@ -40,4 +40,4 @@ docs/        hướng dẫn
 config/ data/ backups/                 (sinh ra khi chạy)
 ```
 
-Xem thêm: [docs/](docs/README.md).
+Hướng dẫn: [Tiếng Việt](docs/vi/01-install.md) · [English](docs/en/01-install.md) · [mục lục](docs/README.md).

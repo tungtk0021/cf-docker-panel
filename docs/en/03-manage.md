@@ -1,3 +1,88 @@
 # Management
 
-> Not written yet.
+Sign in to the panel. Sessions expire after 30 idle minutes. One operation runs at a time.
+
+## Services
+
+| Service | Default subdomain | Purpose | Account |
+| --- | --- | --- | --- |
+| Portainer | `portainer` | Container management | automatic |
+| Nginx Proxy Manager | `npm` | Extra proxy rules | automatic |
+| Uptime Kuma | `status` | Monitoring and alerts | manual |
+| Dozzle | `logs` | Container logs | automatic |
+| File Browser | `files` | Files (`data/filebrowser/files`) | automatic |
+| Vaultwarden | `vault` | Password manager | invite via `/admin` |
+| n8n | `n8n` | Automation | automatic |
+
+- **Install:** adjust the subdomain and press **Install**. Press again after a failure.
+- **Save:** change the subdomain or Access.
+- **Remove:** keeps `data/<service>/` unless you tick **Also delete its data**. Portainer and NPM cannot be removed.
+
+A service is published only after its account was created. Change service passwords inside each service.
+
+### Vaultwarden
+
+1. Press **Show** to reveal the admin token.
+2. Open `https://vault.<domain>/admin`, enter it and invite your email.
+3. Register on the Vaultwarden home page with that email.
+
+## Domain mappings
+
+| Target | Address |
+| --- | --- |
+| Another machine | `http://192.168.1.10:8080` |
+| A program on this server | `http://host.docker.internal:3000` (it must not listen on `127.0.0.1` only) |
+| Another container | connect it, then `http://<container>:<port>` |
+| Nginx Proxy Manager | `http://npm:80`, then add a Proxy Host with the same name in NPM |
+
+```bash
+sudo docker network connect cfp_edge CONTAINER_NAME
+```
+
+Tick the self-signed option for HTTPS targets with their own certificate.
+
+### SSH through the tunnel
+
+Map `ssh://host.docker.internal:22`, **turn on Access**, install `cloudflared` on your computer:
+
+```bash
+ssh -o ProxyCommand="cloudflared access ssh --hostname ssh.example.com" user@ssh.example.com
+```
+
+## Security
+
+The panel controls Docker, which is close to root. Publish it only with Access on. Reset the panel password (service passwords are unchanged):
+
+```bash
+sudo ./cfp reset-password
+```
+
+## Terminal commands
+
+| Command | Effect |
+| --- | --- |
+| `sudo ./cfp status` | Status and addresses |
+| `sudo ./cfp setup` | First setup in the terminal |
+| `sudo ./cfp up` | Re-apply the saved configuration |
+| `sudo ./cfp backup` | Back up |
+| `sudo ./cfp update` | Back up, then update services |
+| `sudo ./cfp code` | Show the setup code |
+
+## Updates
+
+Versions are pinned in `apps/*/compose.yaml`. **Update services** pulls those versions, so newer releases arrive with new code (`sudo git pull`, then `sudo ./install.sh`) or by editing the tag. Read release notes before major upgrades.
+
+## Uninstall
+
+There is no automatic uninstaller.
+
+1. Back up if needed.
+2. In the panel, remove optional services and mappings.
+3. Remove the containers:
+
+```bash
+sudo docker ps -aq --filter "name=^cfp-" | xargs -r sudo docker rm -f
+```
+
+4. In Cloudflare, delete the `cfp-...` tunnel, remaining DNS records and Access applications.
+5. Delete the project folder and the `cfp_edge` network.
