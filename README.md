@@ -10,6 +10,25 @@ sudo ./install.sh
 Chạy lại lệnh này để nâng cấp, hoặc sau khi chép thư mục sang máy khác.
 Run it again to upgrade, or after copying the folder to a new server.
 
+### IP ngoài dải nội bộ / Non-private server IP
+
+Nếu IP máy chủ không thuộc 10.x, 192.168.x hay 172.16–31.x, trang quản lý mặc định chỉ mở trên chính máy đó. Chọn một trong hai cách:
+If the server IP is not in 10.x, 192.168.x or 172.16–31.x, the panel listens on the server itself only. Pick one:
+
+- SSH tunnel từ máy của bạn, rồi mở `https://localhost:8443` (đổi `22` nếu SSH dùng cổng khác).
+  Open an SSH tunnel from your computer, then browse to `https://localhost:8443` (replace `22` if SSH uses another port).
+
+  ```bash
+  ssh -p 22 -L 8443:127.0.0.1:8443 root@SERVER_IP
+  ```
+
+- Chỉ trong mạng tin cậy: mở thẳng bằng `https://SERVER_IP:8443`.
+  Trusted networks only: open `https://SERVER_IP:8443` directly.
+
+  ```bash
+  sudo CFP_BIND=0.0.0.0 ./install.sh
+  ```
+
 ## Lệnh / Commands
 
 | Lệnh | Tác dụng |
