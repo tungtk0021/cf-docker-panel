@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Terminal commands: sudo ./cfp status | setup | up | backup | update | reset-password | code
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+[[ -f .env ]] || { echo "Run sudo ./install.sh first" >&2; exit 1; }
+prefix="$(sed -n 's/^CFP_PREFIX=//p' .env)"
+tty=(); [[ -t 0 && -t 1 ]] || tty=(-T)
+exec docker compose -p "${prefix}-panel" exec "${tty[@]}" panel python -m panel.cli "$@"

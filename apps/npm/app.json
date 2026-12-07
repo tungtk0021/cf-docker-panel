@@ -1,0 +1,1 @@
+{"name": "Nginx Proxy Manager", "order": 2, "required": true, "subdomain": "npm", "port": 81, "provision": "npm", "data_dirs": ["data", "letsencrypt"]}

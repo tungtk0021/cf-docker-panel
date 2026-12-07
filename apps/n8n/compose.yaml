@@ -1,0 +1,19 @@
+services:
+  n8n:
+    image: n8nio/n8n:2.50.7
+    restart: unless-stopped
+    environment:
+      N8N_HOST: ${CFP_HOSTNAME:?}
+      N8N_PROTOCOL: https
+      WEBHOOK_URL: https://${CFP_HOSTNAME:?}/
+      N8N_PROXY_HOPS: "1"
+      GENERIC_TIMEZONE: ${TZ:-UTC}
+      TZ: ${TZ:-UTC}
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ${CFP_DATA:?}/data:/home/node/.n8n
+    networks: [edge]
+networks:
+  edge:
+    external: true
+    name: ${CFP_NETWORK:?}

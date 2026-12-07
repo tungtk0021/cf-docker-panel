@@ -1,0 +1,14 @@
+services:
+  filebrowser:
+    image: filebrowser/filebrowser:v2.63.23
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ${CFP_DATA:?}/files:/srv
+      - ${CFP_DATA:?}/database:/database
+      - ${CFP_DATA:?}/config:/config
+    networks: [edge]
+networks:
+  edge:
+    external: true
+    name: ${CFP_NETWORK:?}

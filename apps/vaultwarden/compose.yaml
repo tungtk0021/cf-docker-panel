@@ -1,0 +1,16 @@
+services:
+  vaultwarden:
+    image: vaultwarden/server:1.37.5-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: https://${CFP_HOSTNAME:?}
+      SIGNUPS_ALLOWED: "false"
+      ADMIN_TOKEN: ${CFP_APP_SECRET:?}
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ${CFP_DATA:?}/data:/data
+    networks: [edge]
+networks:
+  edge:
+    external: true
+    name: ${CFP_NETWORK:?}

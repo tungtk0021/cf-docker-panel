@@ -1,0 +1,15 @@
+services:
+  portainer:
+    image: portainer/portainer-ce:2.45.3
+    restart: unless-stopped
+    environment:
+      PORTAINER_SETUP_TOKEN: ${CFP_APP_SECRET:?}
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${CFP_DATA:?}/data:/data
+    networks: [edge]
+networks:
+  edge:
+    external: true
+    name: ${CFP_NETWORK:?}

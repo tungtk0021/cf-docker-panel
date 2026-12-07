@@ -1,0 +1,1 @@
+{"name": "Uptime Kuma", "order": 3, "subdomain": "status", "port": 3001, "data_dirs": ["data"], "manual_account": true}

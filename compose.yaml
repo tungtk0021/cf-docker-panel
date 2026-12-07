@@ -1,0 +1,30 @@
+# The management panel. Services live in apps/<id>/compose.yaml.
+services:
+  panel:
+    build: .
+    image: cf-docker-panel:local
+    restart: unless-stopped
+    ports:
+      - "${CFP_BIND:?run install.sh}:${CFP_PORT:?}:8443"
+    environment:
+      CFP_ROOT: ${CFP_ROOT:?}
+      CFP_PREFIX: ${CFP_PREFIX:?}
+      TZ: ${TZ:-UTC}
+      CFP_SERVER_NAME: ${CFP_SERVER_NAME:-server}
+    volumes:
+      # The Docker socket is root-equivalent: protect the panel password.
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Same path inside and outside, so compose bind mounts resolve on the host.
+      - ${CFP_ROOT:?}:${CFP_ROOT:?}
+    working_dir: ${CFP_ROOT:?}
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import ssl,urllib.request as u; u.urlopen('https://127.0.0.1:8443/api/health', context=ssl._create_unverified_context())"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    networks: [edge]
+networks:
+  edge:
+    external: true
+    name: ${CFP_PREFIX:?}_edge

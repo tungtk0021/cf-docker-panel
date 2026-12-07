@@ -1,0 +1,428 @@
+"""All operations. The web server and the terminal CLI both call these functions.
+
+`account` is {username, email, password}; the password is only ever held in memory.
+`log(key, **params)` reports progress; the keys are translated from lang/*.json.
+"""
+import os
+import re
+import secrets
+import shutil
+import socket
+import tarfile
+import time
+
+from . import docker, provision, store
+from .cloudflare import Cloudflare
+from .store import PanelError
+
+PANEL_PORT = 8443
+KEEP_BACKUPS = 5
+LABEL = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
+EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+USERNAME = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{2,31}$")
+SERVICE = re.compile(r"^(http|https|tcp|ssh|rdp)://[A-Za-z0-9._\[\]:-]+(/[^\s]*)?$")
+
+
+# --- validation -------------------------------------------------------------
+def clean_subdomain(value):
+    value = str(value or "").strip().lower()
+    if value == "@" or (value and all(LABEL.match(part) for part in value.split("."))):
+        return value
+    raise PanelError("err.subdomain", value=value)
+
+
+def fqdn(subdomain, domain):
+    return domain if subdomain == "@" else f"{subdomain}.{domain}"
+
+
+def clean_emails(value):
+    items = value if isinstance(value, list) else re.split(r"[,\s]+", str(value or ""))
+    emails = [item.strip().lower() for item in items if item.strip()]
+    for email in emails:
+        if not EMAIL.match(email):
+            raise PanelError("err.email", value=email)
+    return emails
+
+
+def check_account(account):
+    if not USERNAME.match(account.get("username", "")):
+        raise PanelError("err.username")
+    if not EMAIL.match(account.get("email", "")):
+        raise PanelError("err.email", value=account.get("email", ""))
+    password = account.get("password", "")
+    # The union of what the services demand (n8n requires an uppercase letter and a digit).
+    mixed = all(re.search(p, password) for p in (r"[a-z]", r"[A-Z]", r"\d"))
+    if not 12 <= len(password) <= 64 or not mixed:
+        raise PanelError("err.password_weak")
+
+
+def client():
+    token = store.read_secret("cf_api_token")
+    if not token:
+        raise PanelError("err.no_token")
+    return Cloudflare(token)
+
+
+def all_hostnames(state):
+    """hostname -> {zone_id, service, access, no_tls_verify} for everything that should be public."""
+    apps = docker.catalog()
+    wanted = {}
+
+    def add(host, zone, service, access, no_tls=False):
+        if host in wanted:
+            raise PanelError("err.hostname_used", hostname=host)
+        wanted[host] = {"zone_id": zone, "service": service, "access": access, "no_tls_verify": no_tls}
+
+    for app_id, item in state["apps"].items():
+        if item.get("ready") and app_id in apps:
+            add(fqdn(item["subdomain"], state["domain"]), state["zone_id"],
+                f"http://{app_id}:{apps[app_id]['port']}", item.get("access", False))
+    for route in state["routes"]:
+        add(route["hostname"], route["zone_id"], route["service"], route["access"], route["no_tls_verify"])
+    panel = state["panel"]
+    if panel["publish"]:
+        add(fqdn(panel["subdomain"], state["domain"]), state["zone_id"],
+            f"https://panel:{PANEL_PORT}", panel["access"], True)
+    return wanted
+
+
+# --- Cloudflare synchronisation ----------------------------------------------
+def sync(state, log, overwrite=False):
+    """Make Cloudflare match the state. Access is applied before a name goes public
+    and removed only after the name is gone, so there is no unprotected window."""
+    cf = client()
+    account, tunnel = state["account_id"], state["tunnel_id"]
+    wanted = all_hostnames(state)
+
+    for host, item in wanted.items():
+        if item["access"]:
+            if not state["access_emails"]:
+                raise PanelError("err.access_needs_email")
+            log("log.access_on", hostname=host)
+            state["access_apps"][host] = cf.put_access_app(
+                account, host, state["access_emails"], state["access_apps"].get(host))
+            store.save(state)
+
+    rules = []
+    for host, item in wanted.items():
+        rule = {"hostname": host, "service": item["service"]}
+        if item["no_tls_verify"]:
+            rule["originRequest"] = {"noTLSVerify": True}
+        rules.append(rule)
+    cf.set_ingress(account, tunnel, rules)
+
+    for host, item in wanted.items():
+        log("log.dns", hostname=host)
+        record = cf.point_to_tunnel(item["zone_id"], host, tunnel, overwrite or host in state["dns"])
+        state["dns"][host] = {"zone_id": item["zone_id"], "record_id": record}
+        store.save(state)
+
+    for host in [h for h in state["dns"] if h not in wanted]:
+        log("log.dns_remove", hostname=host)
+        cf.remove_tunnel_record(state["dns"][host]["zone_id"], host, tunnel)
+        del state["dns"][host]
+        store.save(state)
+
+    for host in [h for h in state["access_apps"] if h not in wanted or not wanted[h]["access"]]:
+        log("log.access_off", hostname=host)
+        cf.delete_access_app(account, state["access_apps"][host])
+        del state["access_apps"][host]
+        store.save(state)
+
+
+def check_conflicts(cf, state, hosts):
+    """Fail early, before anything is installed, if a DNS name is already in use."""
+    taken = []
+    for host, zone in hosts:
+        if host not in state["dns"] and cf.dns_records(zone, host):
+            taken.append(host)
+    if taken:
+        raise PanelError("err.dns_conflict", hostname=", ".join(taken))
+
+
+# --- services ------------------------------------------------------------------
+def prepare_dirs(app):
+    base = store.DATA / app["id"]
+    for name in app.get("data_dirs", ["data"]):
+        path = base / name
+        new = not path.exists()
+        path.mkdir(parents=True, exist_ok=True)
+        if new and "owner" in app and os.geteuid() == 0:
+            os.chown(path, app["owner"], app["owner"])
+
+
+def start_app(state, app_id, log, pull=False):
+    app = docker.catalog()[app_id]
+    item = state["apps"].get(app_id, {})
+    hostname = fqdn(item["subdomain"], state["domain"]) if item.get("subdomain") else ""
+    prepare_dirs(app)
+    docker.write_env(app_id, hostname, item.get("secret", ""))
+    if pull:
+        log("log.pull", app=app["name"])
+        docker.compose(app_id, "pull", "-q")
+    log("log.start", app=app["name"])
+    # The tunnel token is a mounted file: recreate so a replaced file is picked up.
+    extra = ["--force-recreate"] if app_id == "cloudflared" else []
+    docker.compose(app_id, "up", "-d", "--remove-orphans", *extra)  # pulls missing images
+
+
+def deploy_app(state, app_id, account, log):
+    """Start, create the account, and only then mark the service publishable."""
+    app = docker.catalog()[app_id]
+    start_app(state, app_id, log)
+    provisioner = provision.PROVISIONERS.get(app.get("provision"))
+    if provisioner:
+        log("log.account", app=app["name"])
+        provisioner(account, state["apps"][app_id]["secret"])
+    state["apps"][app_id]["ready"] = True
+    store.save(state)
+
+
+def app_entry(app, subdomain, access):
+    return {"subdomain": clean_subdomain(subdomain or app["subdomain"]), "access": bool(access),
+            "ready": False, "secret": secrets.token_urlsafe(32)}
+
+
+def ensure_tunnel(cf, state, log):
+    if not (state["tunnel_id"] and cf.tunnel_exists(state["account_id"], state["tunnel_id"])):
+        server = os.environ.get("CFP_SERVER_NAME") or socket.gethostname()
+        name = f"{store.PREFIX}-{server[:20]}-{secrets.token_hex(3)}"
+        log("log.tunnel_create", name=name)
+        state["tunnel_id"] = cf.create_tunnel(state["account_id"], name)
+        state["dns"] = {}
+        store.save(state)
+    token = cf.tunnel_token(state["account_id"], state["tunnel_id"])
+    store.write_secret("tunnel_token", token, uid=store.CLOUDFLARED_UID, mode=0o400)
+
+
+def find_zone(cf, zone_id):
+    for zone in cf.zones():
+        if zone["id"] == zone_id:
+            return zone
+    raise PanelError("err.zone")
+
+
+# --- operations ------------------------------------------------------------------
+def setup(payload, log):
+    """First installation. Safe to run again after a failure."""
+    state = store.load()
+    if state["setup_done"]:
+        raise PanelError("err.already_setup")
+    account = {k: str(payload.get(k, "")).strip() for k in ("username", "email")}
+    account["password"] = str(payload.get("password", ""))
+    check_account(account)
+    token = str(payload.get("api_token", "")).strip() or store.read_secret("cf_api_token")
+    cf = Cloudflare(token)
+    log("log.verify_token")
+    zone = find_zone(cf, payload.get("zone_id"))
+
+    if state["account_id"] != zone["account_id"]:
+        state["tunnel_id"] = ""
+    state.update(domain=zone["name"], zone_id=zone["id"], account_id=zone["account_id"],
+                 access_emails=clean_emails(payload.get("access_emails")) or [account["email"].lower()])
+
+    catalog = docker.catalog()
+    chosen = payload.get("apps") or {}
+    previous = state["apps"]
+    state["apps"] = {}
+    for app_id, app in catalog.items():
+        if app.get("system") or not (app.get("required") or app_id in chosen):
+            continue
+        option = chosen.get(app_id) or {}
+        entry = app_entry(app, option.get("subdomain"), option.get("access"))
+        if app_id in previous:
+            entry["secret"] = previous[app_id]["secret"]
+        state["apps"][app_id] = entry
+    panel = payload.get("panel") or {}
+    state["panel"] = {"publish": bool(panel.get("publish")), "access": bool(panel.get("access")),
+                      "subdomain": clean_subdomain(panel.get("subdomain") or "panel")}
+
+    names = [item["subdomain"] for item in state["apps"].values()]
+    if state["panel"]["publish"]:
+        names.append(state["panel"]["subdomain"])
+    if len(names) != len(set(names)):
+        raise PanelError("err.hostname_used", hostname=", ".join(sorted(names)))
+    overwrite = bool(payload.get("overwrite_dns"))
+    if not overwrite:
+        check_conflicts(cf, state, [(fqdn(n, zone["name"]), zone["id"]) for n in names])
+
+    store.write_secret("cf_api_token", token)
+    store.save(state)
+
+    docker.ensure_network()
+    ensure_tunnel(cf, state, log)
+    start_app(state, "cloudflared", log)
+    for app_id in state["apps"]:
+        deploy_app(state, app_id, account, log)
+    sync(state, log, overwrite)
+    state["setup_done"] = True
+    store.save(state)
+    log("log.done")
+
+
+def require_setup():
+    state = store.load()
+    if not state["setup_done"]:
+        raise PanelError("err.not_setup")
+    return state
+
+
+def install_app(app_id, subdomain, access, account, log, overwrite=False):
+    state = require_setup()
+    app = docker.catalog().get(app_id)
+    if not app or app.get("system"):
+        raise PanelError("err.unknown_app")
+    entry = app_entry(app, subdomain, access)
+    old = state["apps"].get(app_id)
+    if old:
+        if old.get("ready"):
+            raise PanelError("err.already_installed")
+        entry["secret"] = old["secret"]
+    state["apps"][app_id] = entry
+    host = fqdn(entry["subdomain"], state["domain"])
+    probe = dict(state, apps={**state["apps"], app_id: dict(entry, ready=True)})
+    all_hostnames(probe)  # raises if the name is already taken here
+    if not overwrite:
+        check_conflicts(client(), state, [(host, state["zone_id"])])
+    store.save(state)
+    deploy_app(state, app_id, account, log)
+    sync(state, log, overwrite)
+    log("log.done")
+
+
+def configure_app(app_id, subdomain, access, log, overwrite=False):
+    state = require_setup()
+    item = state["apps"].get(app_id)
+    if not item:
+        raise PanelError("err.unknown_app")
+    item["subdomain"] = clean_subdomain(subdomain or item["subdomain"])
+    item["access"] = bool(access)
+    all_hostnames(state)
+    host = fqdn(item["subdomain"], state["domain"])
+    if not overwrite:
+        check_conflicts(client(), state, [(host, state["zone_id"])])
+    store.save(state)
+    start_app(state, app_id, log)
+    sync(state, log, overwrite)
+    log("log.done")
+
+
+def remove_app(app_id, delete_data, log):
+    state = require_setup()
+    app = docker.catalog().get(app_id)
+    if not app or app_id not in state["apps"]:
+        raise PanelError("err.unknown_app")
+    if app.get("required"):
+        raise PanelError("err.required_app")
+    state["apps"][app_id]["ready"] = False  # unpublish first
+    store.save(state)
+    sync(state, log)
+    log("log.stop", app=app["name"])
+    docker.write_env(app_id, "", state["apps"][app_id]["secret"])
+    docker.compose(app_id, "down", "--remove-orphans")
+    if delete_data:
+        log("log.delete_data", app=app["name"])
+        shutil.rmtree(store.DATA / app_id, ignore_errors=True)
+    del state["apps"][app_id]
+    store.save(state)
+    log("log.done")
+
+
+def add_route(payload, log):
+    state = require_setup()
+    zone = find_zone(client(), payload.get("zone_id") or state["zone_id"])
+    if zone["account_id"] != state["account_id"]:
+        raise PanelError("err.zone")
+    service = str(payload.get("service", "")).strip()
+    if not SERVICE.match(service):
+        raise PanelError("err.service")
+    route = {
+        "id": secrets.token_hex(4),
+        "hostname": fqdn(clean_subdomain(payload.get("subdomain")), zone["name"]),
+        "zone_id": zone["id"],
+        "service": service,
+        "access": bool(payload.get("access")),
+        "no_tls_verify": bool(payload.get("no_tls_verify")),
+    }
+    state["routes"].append(route)
+    all_hostnames(state)
+    overwrite = bool(payload.get("overwrite_dns"))
+    if not overwrite:
+        check_conflicts(client(), state, [(route["hostname"], zone["id"])])
+    if route["access"] and not state["access_emails"]:
+        raise PanelError("err.access_needs_email")
+    store.save(state)
+    sync(state, log, overwrite)
+    log("log.done")
+
+
+def remove_route(route_id, log):
+    state = require_setup()
+    state["routes"] = [r for r in state["routes"] if r["id"] != route_id]
+    store.save(state)
+    sync(state, log)
+    log("log.done")
+
+
+def settings(payload, log):
+    state = require_setup()
+    token = str(payload.get("api_token", "")).strip()
+    if token:
+        find_zone(Cloudflare(token), state["zone_id"])
+        store.write_secret("cf_api_token", token)
+    if "access_emails" in payload:
+        state["access_emails"] = clean_emails(payload["access_emails"])
+    if "panel" in payload:
+        panel = payload["panel"]
+        state["panel"] = {"publish": bool(panel.get("publish")), "access": bool(panel.get("access")),
+                          "subdomain": clean_subdomain(panel.get("subdomain") or "panel")}
+    all_hostnames(state)
+    store.save(state)
+    sync(state, log)
+    log("log.done")
+
+
+def up(log, pull=False):
+    """Bring everything back from the saved state (reboot, new server, upgrade)."""
+    state = require_setup()
+    docker.ensure_network()
+    ensure_tunnel(client(), state, log)
+    start_app(state, "cloudflared", log, pull)
+    for app_id in state["apps"]:
+        if app_id in docker.catalog():
+            start_app(state, app_id, log, pull)
+    sync(state, log)
+    log("log.done")
+
+
+def backup(log):
+    """Consistent snapshot of config/ and data/: services are paused while copying."""
+    state = store.load()
+    name = f"backup-{time.strftime('%Y%m%d-%H%M%S')}.tar.gz"
+    running = [a for a, s in docker.statuses().items() if s == "running" and a in state["apps"]]
+    try:
+        for app_id in running:
+            log("log.stop", app=app_id)
+            docker.compose(app_id, "stop")
+        log("log.backup", name=name)
+        partial = store.BACKUPS / f".{name}.partial"
+        with os.fdopen(os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as handle:
+            with tarfile.open(fileobj=handle, mode="w:gz") as tar:
+                for path in (store.CONFIG, store.DATA):
+                    tar.add(path, arcname=path.name,
+                            filter=lambda info: None if info.isdev() else info)
+        partial.rename(store.BACKUPS / name)
+    finally:
+        for app_id in running:
+            log("log.start", app=app_id)
+            docker.compose(app_id, "start")
+    for old in sorted(store.BACKUPS.glob("backup-*.tar.gz"))[:-KEEP_BACKUPS]:
+        old.unlink()
+    log("log.done")
+
+
+def update(log):
+    """Back up, then pull the versions pinned in apps/*/compose.yaml and recreate."""
+    require_setup()
+    backup(log)
+    up(log, pull=True)

@@ -1,0 +1,17 @@
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:2026.10.5
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token-file /run/secrets/tunnel_token
+    user: "65532:65532"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # lets a custom route reach a service running directly on the host
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      - ${CFP_SECRETS:?}/tunnel_token:/run/secrets/tunnel_token:ro
+    networks: [edge]
+networks:
+  edge:
+    external: true
+    name: ${CFP_NETWORK:?}

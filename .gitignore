@@ -1,0 +1,5 @@
+/.env
+/config/
+/data/
+/backups/
+__pycache__/

@@ -1,0 +1,1 @@
+{"name": "File Browser", "order": 5, "subdomain": "files", "port": 80, "provision": "filebrowser", "data_dirs": ["database", "config", "files"], "owner": 1000}

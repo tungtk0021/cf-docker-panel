@@ -1,0 +1,1 @@
+{"name": "Dozzle", "order": 4, "subdomain": "logs", "port": 8080, "provision": "dozzle", "data_dirs": ["data"]}

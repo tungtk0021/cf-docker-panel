@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CF Docker Panel</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <strong>CF Docker Panel</strong>
+    <span class="spacer"></span>
+    <select id="language" aria-label="Language"></select>
+    <button id="logout" class="ghost" hidden></button>
+  </header>
+  <main id="view"></main>
+  <section id="job" class="card" hidden>
+    <h3 id="job-title"></h3>
+    <ul id="job-log"></ul>
+    <p id="job-error" class="error"></p>
+  </section>
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,33 @@
+:root { --bg:#f4f5f7; --card:#fff; --text:#1c2330; --muted:#667085; --line:#d8dce3; --accent:#c2540a; --ok:#18794e; --bad:#b42318; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#11141a; --card:#1a1f28; --text:#e6e9ef; --muted:#9aa4b5; --line:#2f3745; --accent:#f38020; --ok:#4cc38a; --bad:#ff7b72; }
+}
+* { box-sizing: border-box; }
+body { margin:0; font:15px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--text); }
+header { display:flex; gap:10px; align-items:center; padding:12px 20px; border-bottom:1px solid var(--line); background:var(--card); }
+.spacer { flex:1; }
+main, #job { max-width:820px; margin:18px auto; padding:0 14px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin-bottom:14px; }
+#job { padding:18px 20px; }
+h2 { margin:0 0 10px; font-size:18px; }
+h3 { margin:0 0 8px; font-size:16px; }
+label { display:block; margin:10px 0 0; font-weight:600; }
+label.check { display:flex; gap:8px; align-items:center; font-weight:400; }
+input, select, button { font:inherit; color:inherit; border:1px solid var(--line); border-radius:7px; padding:7px 10px; background:var(--card); }
+input:not([type=checkbox]), label > select { width:100%; display:block; margin-top:4px; }
+input[type=checkbox] { width:16px; height:16px; accent-color:var(--accent); }
+button { cursor:pointer; background:var(--accent); border-color:var(--accent); color:#fff; }
+button.ghost { background:transparent; border-color:var(--line); color:var(--text); }
+button.danger { background:transparent; border-color:var(--bad); color:var(--bad); }
+button:disabled { opacity:.5; cursor:default; }
+.row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-top:12px; }
+.service { border-top:1px solid var(--line); padding:12px 0; }
+.service:first-of-type { border-top:0; }
+.muted { color:var(--muted); font-size:13.5px; margin:4px 0 0; }
+.error { color:var(--bad); white-space:pre-wrap; }
+.warn { color:var(--accent); font-size:13.5px; }
+.badge { font-size:12px; border:1px solid var(--line); border-radius:20px; padding:1px 9px; color:var(--muted); }
+.badge.running { color:var(--ok); border-color:var(--ok); }
+a { color:var(--accent); }
+code { word-break:break-all; }
+#job-log { margin:0; padding-left:18px; font-size:13.5px; max-height:260px; overflow:auto; }
