@@ -9,6 +9,22 @@
 
 No router ports or public IP are needed.
 
+## Get the code
+
+```bash
+sudo apt-get update && sudo apt-get install -y git
+```
+
+```bash
+sudo git clone https://github.com/tungtk0021/cf-docker-panel.git /home/cf-docker-panel
+```
+
+```bash
+cd /home/cf-docker-panel
+```
+
+If the repository is private, add the server's SSH key (`sudo` runs as `root`) to the repository's **Deploy keys**, then use `git@github.com:tungtk0021/cf-docker-panel.git` instead.
+
 ## Run the installer
 
 ```bash
