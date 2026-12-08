@@ -63,7 +63,7 @@ sudo ./cfp reset-password
 | Command | Effect |
 | --- | --- |
 | `sudo ./cfp status` | Status and addresses |
-| `sudo ./cfp setup` | First setup in the terminal |
+| `sudo ./cfp setup` | Asks: set up in the terminal or in the browser. Browser: runs the installer and opens the panel by IP (`CFP_BIND=0.0.0.0`). Skip the question with `--terminal`, `--web` |
 | `sudo ./cfp up` | Re-apply the saved configuration |
 | `sudo ./cfp backup` | Back up |
 | `sudo ./cfp disable <service>` / `enable` | Turn a service off or on |
@@ -103,20 +103,27 @@ sudo journalctl -u cfp-upgrade.service
 sudo ./cfp uninstall
 ```
 
-It asks for confirmation (type `yes`), then:
+You get a tick list. Type numbers to tick or untick (several, separated by spaces), `a` for all, Enter to continue, `q` to quit:
 
-1. Deletes the tunnel, DNS records and Access applications this install created. Other records are left alone.
-2. Turns the upgrade check off.
-3. Removes the containers, the `cfp_edge` network and the panel image.
+- each installed service: removes its containers and its own domain;
+- **EVERYTHING:** the panel, all services, tunnel, network and upgrade check;
+- clean up the tunnel, DNS and Access on Cloudflare (ticked already, only applies with everything);
+- delete the data of what you chose, for good;
+- delete the Docker images of what you chose;
+- delete the code folder (implies everything plus data, **backups in that folder included**; copy `backups/` elsewhere first if you want them).
 
-**Data and backups are kept** unless you type `DELETE` at the next question. With data kept, `sudo ./install.sh` brings everything back, domains included (a new tunnel is created).
+It then summarises what it will do and asks you to **tick a confirmation**; deleting data needs a second tick. Nothing happens unless all are ticked.
 
-Docker, the service images and the code folder are not removed.
+If you keep the data, `sudo ./install.sh` brings everything back, domains included (a new tunnel is created). Docker itself is not removed.
 
-| Option | Effect |
+Unattended (add `--yes`):
+
+| Command | Effect |
 | --- | --- |
-| `--yes` | no questions |
-| `--delete-data` | also delete `config/`, `data/`, `backups/`, `.env` |
+| `sudo ./cfp uninstall --yes` | remove everything, keep data |
+| `sudo ./cfp uninstall --service n8n --yes` | remove one service (repeat `--service` for more) |
+| `sudo ./cfp uninstall --purge --yes` | remove it all: data, images, code folder |
+| `--delete-data`, `--images`, `--remove-code` | each part on its own |
 | `--keep-cloudflare` | leave Cloudflare alone (for example after moving to another server) |
 
 If the Cloudflare step fails, nothing on the server has been removed: fix it and run again.

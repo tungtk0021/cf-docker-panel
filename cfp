@@ -1,10 +1,43 @@
 #!/usr/bin/env bash
-# Terminal commands: sudo ./cfp status | setup | up | backup | update | enable <id> | disable <id> | upgrade | uninstall | reset-password | code
+# Terminal commands: sudo ./cfp status | setup [--terminal|--web] | up | backup | update | enable <id> | disable <id> | remove <id> | upgrade | uninstall | reset-password | code
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 # upgrade needs git and the host's SSH key, so it runs outside the container.
 [[ "${1:-}" != upgrade ]] || exec ./upgrade.sh "${@:2}"
 [[ "${1:-}" != uninstall ]] || exec ./uninstall.sh "${@:2}"
+
+# setup asks where to do it. Web opens the panel by IP; terminal runs the wizard here.
+if [[ "${1:-}" == setup ]]; then
+  mode="${2:-}"
+  if [[ -z "$mode" ]]; then
+    [[ -t 0 ]] || { echo "cfp setup --terminal | --web" >&2; exit 1; }
+    printf '\nCài đặt ở đâu? / Where do you want to set up?\n'
+    printf '[1] Tại terminal này / In this terminal\n'
+    printf '[2] Trên web: mở panel qua IP máy chủ, chỉ dùng trong mạng tin cậy / In the browser: open the panel by IP, trusted networks only\n'
+    read -r -p "> " choice
+    case "$choice" in
+      1) mode=--terminal ;;
+      2) mode=--web ;;
+      *) echo "Đã hủy / Cancelled"; exit 0 ;;
+    esac
+  fi
+  case "$mode" in
+    --web)
+      if [[ -f .env ]]; then
+        echo "Nếu đã thiết lập xong từ trước: bộ cài sẽ sao lưu, tải lại image và khởi động lại các dịch vụ"
+        echo "If already set up: the installer backs up, pulls images and restarts the services"
+      fi
+      CFP_BIND=0.0.0.0 CFP_SETUP=web exec ./install.sh ;;
+    --terminal)
+      # Install or start the panel first when it is not running.
+      if [[ ! -f .env ]] || [[ -z "$(docker compose -p "$(sed -n 's/^CFP_PREFIX=//p' .env)-panel" ps -q --status running panel 2>/dev/null)" ]]; then
+        CFP_SETUP=terminal ./install.sh
+      fi ;;
+    *) echo "cfp setup --terminal | --web" >&2; exit 1 ;;
+  esac
+  set -- setup
+fi
+
 [[ -f .env ]] || { echo "Run sudo ./install.sh first" >&2; exit 1; }
 prefix="$(sed -n 's/^CFP_PREFIX=//p' .env)"
 tty=(); [[ -t 0 && -t 1 ]] || tty=(-T)

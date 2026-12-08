@@ -67,14 +67,14 @@ Chi tiết / Details: [Tiếng Việt](docs/vi/02-cloudflare.md) · [English](do
 | Lệnh | Tác dụng |
 | --- | --- |
 | `sudo ./cfp status` | Trạng thái và địa chỉ các dịch vụ |
-| `sudo ./cfp setup` | Cài lần đầu ngay trên terminal |
+| `sudo ./cfp setup` | Chọn cài tại terminal hay trên web (web: tự mở panel qua IP, chỉ trong mạng tin cậy) |
 | `sudo ./cfp up` | Áp dụng lại cấu hình đã lưu |
 | `sudo ./cfp backup` | Sao lưu `config/` và `data/` vào `backups/` |
 | `sudo ./cfp update` | Sao lưu rồi cập nhật dịch vụ |
 | `sudo ./cfp disable <dịch-vụ>` / `enable` | Tắt hoặc bật một dịch vụ (giữ dữ liệu) |
 | `sudo ./cfp upgrade` | Kiểm tra bản mới: tải về, rồi hỏi có cài không; hoặc bỏ qua, xem lại sau |
 | `sudo ./cfp reset-password` | Đổi mật khẩu trang quản lý |
-| `sudo ./cfp uninstall` | Gỡ bộ này (giữ dữ liệu, trừ khi bạn chọn xóa) |
+| `sudo ./cfp uninstall` | Tick chọn gỡ từng dịch vụ hoặc toàn bộ, rồi tick xác nhận |
 
 ## Chuyển máy / Move to another server
 

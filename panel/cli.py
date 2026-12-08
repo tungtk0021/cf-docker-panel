@@ -137,6 +137,21 @@ def toggle(enabled):
     core.set_enabled(sys.argv[2], enabled, log)
 
 
+def installed():
+    """id<TAB>name of every removable installed service, for uninstall.sh."""
+    catalog = docker.catalog()
+    for app_id in store.load()["apps"]:
+        app = catalog.get(app_id)
+        if app and not app.get("system") and not app.get("required"):
+            print(f"{app_id}\t{app['name']}")
+
+
+def remove():
+    if len(sys.argv) < 3:
+        sys.exit("cfp remove <service> [--delete-data]")
+    core.remove_app(sys.argv[2], "--delete-data" in sys.argv[3:], log)
+
+
 def reset_password():
     """Changes the panel password only; services keep their own."""
     state = store.load()
@@ -156,12 +171,14 @@ COMMANDS = {
     "update": lambda: core.update(log),
     "enable": lambda: toggle(True),
     "disable": lambda: toggle(False),
+    "installed": installed,
+    "remove": remove,
     "remove-cloudflare": lambda: core.remove_cloudflare(log),
     "reset-password": reset_password,
     "code": lambda: print(store.setup_code() if not store.load()["admin"] else "-"),
     "is-setup": lambda: sys.exit(0 if store.load()["setup_done"] else 1),
 }
-READ_ONLY = {"status", "code", "is-setup"}
+READ_ONLY = {"status", "code", "is-setup", "installed"}
 
 
 def main():
@@ -169,7 +186,7 @@ def main():
     load_text()
     name = sys.argv[1] if len(sys.argv) > 1 else "status"
     if name not in COMMANDS:
-        sys.exit("cfp " + " | ".join(c for c in COMMANDS if c not in ("is-setup", "remove-cloudflare")))
+        sys.exit("cfp " + " | ".join(c for c in COMMANDS if c not in ("is-setup", "installed", "remove-cloudflare")))
     try:
         if name in READ_ONLY:
             COMMANDS[name]()

@@ -1,6 +1,9 @@
 """Run: python3 -m unittest discover -s tests   (no Docker or network needed)."""
+import contextlib
+import io
 import json
 import os
+import pty
 import re
 import shutil
 import subprocess
@@ -18,7 +21,7 @@ for name in ("apps", "lang", "web"):
     shutil.copytree(REPO / name, TMP / name)
 
 import fake_cloudflare  # noqa: E402
-from panel import auth, cloudflare, core, custom, docker, provision, store, upgrade  # noqa: E402
+from panel import auth, cli, cloudflare, core, custom, docker, provision, store, upgrade  # noqa: E402
 from panel.store import PanelError  # noqa: E402
 
 ACCOUNT = {"username": "boss", "email": "boss@example.test", "password": "Sup3r-secret-pass"}
@@ -96,6 +99,19 @@ class CoreTest(unittest.TestCase):
         self.assertEqual(self.fake.access, {})
         with self.assertRaises(PanelError):
             core.remove_app("npm", False, quiet)
+
+    def test_cli_lists_only_removable_services_and_removes_one(self):
+        core.setup(self.payload(), quiet)
+        core.install_app("uptime-kuma", "status", False, ACCOUNT, quiet)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cli.installed()
+        self.assertEqual([line.split("\t")[0] for line in out.getvalue().splitlines()], ["uptime-kuma"])
+        with mock.patch.object(sys, "argv", ["cfp", "remove", "uptime-kuma", "--delete-data"]), \
+                contextlib.redirect_stdout(io.StringIO()):
+            cli.remove()
+        self.assertNotIn("uptime-kuma", store.load()["apps"])
+        self.assertNotIn("status.example.test", self.names())
 
     def test_custom_route(self):
         core.setup(self.payload(), quiet)
@@ -315,8 +331,13 @@ class UninstallScriptTest(unittest.TestCase):
         for name in ("config", "data", "backups", "apps/npm", "bin", "units"):
             (self.root / name).mkdir(parents=True)
         (self.root / "units/cfptest-upgrade.path").write_text("x")
-        for name, body in (("docker", 'echo "$*" >> "$LOG"\n[ "$1" = compose ] && exit "${CF_EXIT:-0}"\n'
-                                      '[ "$1" = ps ] && echo id1\nexit 0'), ("systemctl", "exit 0")):
+        for extra in ("compose.yaml", "install.sh"):
+            (self.root / extra).write_text("x")
+        docker_stub = ('echo "$*" >> "$LOG"\n'
+                       'case "$*" in *"panel.cli installed") printf "n8n\\tn8n\\nvaultwarden\\tVaultwarden\\n"; exit 0;; esac\n'
+                       '[ "$1" = compose ] && exit "${CF_EXIT:-0}"\n'
+                       'case "$*" in *--format*) echo "img-$$";; *) [ "$1" = ps ] && echo id1;; esac\nexit 0')
+        for name, body in (("docker", docker_stub), ("systemctl", "exit 0")):
             path = self.root / "bin" / name
             path.write_text(f"#!/bin/sh\n{body}\n")
             path.chmod(0o755)
@@ -329,6 +350,56 @@ class UninstallScriptTest(unittest.TestCase):
 
     def calls(self):
         return (self.root / "log").read_text()
+
+    def run_terminal(self, answers, *args):
+        """Same script on a real terminal, typing one answer at each "> " prompt."""
+        env = {**os.environ, "PATH": f"{self.root / 'bin'}:{os.environ['PATH']}",
+               "LOG": str(self.root / "log"), "CFP_UNIT_DIR": str(self.root / "units")}
+        pid, fd = pty.fork()
+        if pid == 0:
+            os.execvpe("bash", ["bash", str(self.root / "uninstall.sh"), *args], env)
+        out, answers = b"", list(answers)
+        while True:
+            try:
+                chunk = os.read(fd, 4096)
+            except OSError:
+                break
+            if not chunk:
+                break
+            out += chunk
+            if out.endswith(b"> ") and answers:
+                os.write(fd, (answers.pop(0) + "\n").encode())
+        os.close(fd)
+        return os.waitpid(pid, 0)[1], out.decode()
+
+    def test_tick_one_service_then_confirm(self):
+        # items: 1 n8n, 2 Vaultwarden, 3 everything, 4 Cloudflare, 5 data, 6 images, 7 code
+        code, out = self.run_terminal(["1 5 6", "", "1 2", ""])
+        self.assertEqual(code, 0, out)
+        self.assertIn("panel.cli remove n8n --delete-data", self.calls())
+        self.assertNotIn("remove vaultwarden", self.calls())
+        self.assertNotIn("remove-cloudflare", self.calls())
+        self.assertIn("image rm img-", self.calls())
+        self.assertTrue((self.root / "data").exists())  # only that service's data, via the panel
+
+    def test_unticked_confirmation_removes_nothing(self):
+        for answers in (["3 5", "", "1", ""], ["3", "", "q"], ["q"], [""]):
+            code, out = self.run_terminal(answers)
+            self.assertEqual(code, 0, out)
+        self.assertNotIn("rm -f", self.calls())
+        self.assertNotIn("panel.cli remove", self.calls())
+        self.assertTrue((self.root / "data").exists())
+
+    def test_service_flag_and_unknown_service(self):
+        self.assertEqual(self.run_script("--yes", "--service", "vaultwarden").returncode, 0)
+        self.assertIn("panel.cli remove vaultwarden\n", self.calls())
+        self.assertNotEqual(self.run_script("--yes", "--service", "nope").returncode, 0)
+        self.assertNotIn("rm -f id1", self.calls())
+
+    def test_purge_deletes_the_folder(self):
+        result = self.run_script("--yes", "--purge")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.root.exists())
 
     def test_keeps_data_by_default(self):
         self.assertEqual(self.run_script("--yes").returncode, 0)
@@ -349,6 +420,48 @@ class UninstallScriptTest(unittest.TestCase):
         self.assertNotEqual(self.run_script().returncode, 0)  # no terminal, no --yes
         self.assertNotIn("rm -f", self.calls())
         self.assertTrue((self.root / "data").exists())
+
+
+@unittest.skipUnless(os.geteuid() == 0, "needs root")
+class SetupChoiceTest(unittest.TestCase):
+    """cfp setup with a stand-in installer and docker."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+        shutil.copy(REPO / "cfp", self.root)
+        (self.root / "bin").mkdir()
+        for path, body in ((self.root / "install.sh", 'echo "install $CFP_SETUP ${CFP_BIND:-}" >> log\n'
+                                                      'echo CFP_PREFIX=cfptest > .env'),
+                           (self.root / "bin/docker", 'case "$*" in *" ps "*) echo "$RUNNING";; '
+                                                      '*) echo "docker $*" >> log;; esac')):
+            path.write_text(f"#!/bin/sh\n{body}\n")
+            path.chmod(0o755)
+
+    def run_setup(self, *args, **env):
+        env = {**os.environ, "PATH": f"{self.root / 'bin'}:{os.environ['PATH']}", "RUNNING": "", **env}
+        env.pop("CFP_BIND", None)
+        return subprocess.run(["bash", str(self.root / "cfp"), "setup", *args], env=env,
+                              capture_output=True, text=True, stdin=subprocess.DEVNULL)
+
+    def log(self):
+        return (self.root / "log").read_text()
+
+    def test_web_installs_and_opens_by_ip(self):
+        self.assertEqual(self.run_setup("--web").returncode, 0)
+        self.assertEqual(self.log(), "install web 0.0.0.0\n")
+
+    def test_terminal_installs_only_when_needed(self):
+        self.assertEqual(self.run_setup("--terminal").returncode, 0)
+        self.assertIn("install terminal \n", self.log())
+        self.assertIn("panel python -m panel.cli setup", self.log())
+        (self.root / "log").unlink()
+        self.assertEqual(self.run_setup("--terminal", RUNNING="abc").returncode, 0)
+        self.assertNotIn("install", self.log())
+
+    def test_asks_nothing_without_a_terminal(self):
+        self.assertNotEqual(self.run_setup().returncode, 0)
+        self.assertFalse((self.root / "log").exists())
 
 
 class FilesTest(unittest.TestCase):

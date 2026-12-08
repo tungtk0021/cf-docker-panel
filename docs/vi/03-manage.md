@@ -68,7 +68,7 @@ sudo ./cfp reset-password
 | Lệnh | Tác dụng |
 | --- | --- |
 | `sudo ./cfp status` | Trạng thái và địa chỉ |
-| `sudo ./cfp setup` | Cài lần đầu trên terminal |
+| `sudo ./cfp setup` | Hỏi cài tại terminal hay trên web. Chọn web: tự chạy bộ cài và mở panel qua IP (`CFP_BIND=0.0.0.0`). Bỏ qua câu hỏi: `--terminal`, `--web` |
 | `sudo ./cfp up` | Áp dụng lại cấu hình đã lưu |
 | `sudo ./cfp backup` | Sao lưu |
 | `sudo ./cfp disable <dịch-vụ>` / `enable` | Tắt hoặc bật một dịch vụ |
@@ -102,26 +102,33 @@ Bộ cài không tự cài khi bạn chưa chọn, và dừng lại nếu mã ng
 sudo journalctl -u cfp-upgrade.service
 ```
 
-## Gỡ toàn bộ
+## Gỡ cài đặt
 
 ```bash
 sudo ./cfp uninstall
 ```
 
-Lệnh hỏi xác nhận (gõ `yes`), rồi:
+Hiện danh sách có ô tick. Gõ số để tick hoặc bỏ tick (gõ nhiều số cách nhau bằng dấu cách), `a` chọn tất cả, Enter để tiếp tục, `q` để thoát:
 
-1. Xóa tunnel, bản ghi DNS và ứng dụng Access do bộ này tạo. Bản ghi khác không bị đụng tới.
-2. Tắt lịch kiểm tra bản mới.
-3. Xóa các container, mạng `cfp_edge` và image của trang quản lý.
+- từng dịch vụ đã cài: gỡ container và tên miền của riêng dịch vụ đó;
+- **TOÀN BỘ:** panel, mọi dịch vụ, tunnel, mạng và lịch kiểm tra bản mới;
+- gỡ tunnel, DNS, Access trên Cloudflare (đã tick sẵn, chỉ áp dụng khi gỡ toàn bộ);
+- xóa vĩnh viễn dữ liệu của mục đã chọn;
+- xóa Docker image của mục đã chọn;
+- xóa thư mục mã nguồn (tự kèm gỡ toàn bộ và xóa dữ liệu, **mất cả bản sao lưu** trong thư mục đó; muốn giữ thì chép `backups/` ra ngoài trước).
 
-**Dữ liệu và bản sao lưu được giữ lại**, trừ khi bạn gõ `DELETE` ở câu hỏi tiếp theo. Giữ dữ liệu thì chạy lại `sudo ./install.sh` là khôi phục, gồm cả tên miền (tunnel mới được tạo).
+Sau đó nó tóm tắt việc sẽ làm và yêu cầu **tick xác nhận**; có xóa dữ liệu thì phải tick thêm ô thứ hai. Thiếu một ô là không gỡ gì.
 
-Docker, image các dịch vụ và thư mục mã nguồn không bị xóa.
+Không chọn xóa dữ liệu thì `sudo ./install.sh` khôi phục lại, gồm cả tên miền (tunnel mới được tạo). Docker không bị gỡ.
 
-| Tùy chọn | Tác dụng |
+Chạy tự động, không hỏi (thêm `--yes`):
+
+| Lệnh | Tác dụng |
 | --- | --- |
-| `--yes` | không hỏi |
-| `--delete-data` | xóa luôn `config/`, `data/`, `backups/`, `.env` |
+| `sudo ./cfp uninstall --yes` | gỡ toàn bộ, giữ dữ liệu |
+| `sudo ./cfp uninstall --service n8n --yes` | gỡ một dịch vụ (lặp lại `--service` để gỡ nhiều) |
+| `sudo ./cfp uninstall --purge --yes` | gỡ sạch: dữ liệu, image, thư mục mã nguồn |
+| `--delete-data`, `--images`, `--remove-code` | bật riêng từng phần |
 | `--keep-cloudflare` | không đụng tới Cloudflare (ví dụ đã chuyển sang máy khác) |
 
 Nếu bước Cloudflare lỗi, chưa có gì trên máy bị xóa: sửa lỗi rồi chạy lại.

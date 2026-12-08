@@ -124,9 +124,10 @@ docker compose -p "${PREFIX}-panel" logs panel 2>/dev/null | grep -o 'TLS SHA-25
 if ! ./cfp is-setup; then
   code="$(./cfp code)"
   [[ "$code" == "-" ]] || echo "Mã cài đặt / Setup code: $code"
-  if [[ -t 0 ]]; then
+  # CFP_SETUP is set when "cfp setup" already asked.
+  if [[ -t 0 && -z "${CFP_SETUP:-}" ]]; then
     printf '\n[1] Cài trên web / Set up in the browser (Enter)\n[2] Cài ngay tại terminal / Set up here\n'
     read -r -p "> " choice
-    if [[ "$choice" == 2 ]]; then ./cfp setup; fi
+    if [[ "$choice" == 2 ]]; then ./cfp setup --terminal; fi
   fi
 fi
