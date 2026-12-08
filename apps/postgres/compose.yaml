@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:18.7-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${CFP_APP_SECRET:?}
+      TZ: ${TZ:-UTC}
+    shm_size: 256mb
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      # PostgreSQL 18 keeps its files in /var/lib/postgresql/18/docker. A new major
+      # version cannot read them: dump and restore, do not just change the tag.
+      - ${CFP_DATA:?}/data:/var/lib/postgresql
+    networks:
+      edge:
+        # Other services connect with this name. No host port, no public domain.
+        aliases: [cfp-postgres]
+networks:
+  edge:
+    external: true
+    name: ${CFP_NETWORK:?}

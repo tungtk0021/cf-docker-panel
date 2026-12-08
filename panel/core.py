@@ -74,7 +74,8 @@ def all_hostnames(state):
         wanted[host] = {"zone_id": zone, "service": service, "access": access, "no_tls_verify": no_tls}
 
     for app_id, item in state["apps"].items():
-        if item.get("ready") and not item.get("disabled") and app_id in apps:
+        if item.get("ready") and not item.get("disabled") and app_id in apps \
+                and not apps[app_id].get("internal"):
             add(fqdn(item["subdomain"], state["domain"]), state["zone_id"],
                 f"http://{app_id}:{apps[app_id]['port']}", item.get("access", False))
     for route in state["routes"]:
@@ -181,8 +182,16 @@ def deploy_app(state, app_id, account, log):
 
 
 def app_entry(app, subdomain, access):
-    return {"subdomain": clean_subdomain(subdomain or app["subdomain"]), "access": bool(access),
+    """An internal service has no name at all; "require_access" cannot be switched off."""
+    internal = app.get("internal")
+    return {"subdomain": "" if internal else clean_subdomain(subdomain or app["subdomain"]),
+            "access": not internal and bool(access or app.get("require_access")),
             "ready": False, "secret": secrets.token_urlsafe(32)}
+
+
+def public_hosts(state, item):
+    """[(hostname, zone)] of an installed service: none for an internal one."""
+    return [(fqdn(item["subdomain"], state["domain"]), state["zone_id"])] if item["subdomain"] else []
 
 
 def ensure_tunnel(cf, state, log):
@@ -239,7 +248,7 @@ def setup(payload, log):
     state["panel"] = {"publish": bool(panel.get("publish")), "access": bool(panel.get("access")),
                       "subdomain": clean_subdomain(panel.get("subdomain") or "panel")}
 
-    names = [item["subdomain"] for item in state["apps"].values()]
+    names = [item["subdomain"] for item in state["apps"].values() if item["subdomain"]]
     if state["panel"]["publish"]:
         names.append(state["panel"]["subdomain"])
     if len(names) != len(set(names)):
@@ -281,11 +290,12 @@ def install_app(app_id, subdomain, access, account, log, overwrite=False):
             raise PanelError("err.already_installed")
         entry["secret"] = old["secret"]
     state["apps"][app_id] = entry
-    host = fqdn(entry["subdomain"], state["domain"])
+    if entry["access"] and not state["access_emails"]:
+        raise PanelError("err.access_needs_email")
     probe = dict(state, apps={**state["apps"], app_id: dict(entry, ready=True)})
     all_hostnames(probe)  # raises if the name is already taken here
     if not overwrite:
-        check_conflicts(client(), state, [(host, state["zone_id"])])
+        check_conflicts(client(), state, public_hosts(state, entry))
     store.save(state)
     deploy_app(state, app_id, account, log)
     sync(state, log, overwrite)
@@ -295,14 +305,14 @@ def install_app(app_id, subdomain, access, account, log, overwrite=False):
 def configure_app(app_id, subdomain, access, log, overwrite=False):
     state = require_setup()
     item = state["apps"].get(app_id)
-    if not item:
+    app = docker.catalog().get(app_id)
+    if not item or not app or app.get("internal"):
         raise PanelError("err.unknown_app")
     item["subdomain"] = clean_subdomain(subdomain or item["subdomain"])
-    item["access"] = bool(access)
+    item["access"] = bool(access or app.get("require_access"))
     all_hostnames(state)
-    host = fqdn(item["subdomain"], state["domain"])
     if not overwrite:
-        check_conflicts(client(), state, [(host, state["zone_id"])])
+        check_conflicts(client(), state, public_hosts(state, item))
     store.save(state)
     if not item.get("disabled"):
         start_app(state, app_id, log)
@@ -324,8 +334,7 @@ def set_enabled(app_id, enabled, log):
     item["disabled"] = not enabled
     all_hostnames(state)  # the name may have been given to something else meanwhile
     if enabled:
-        host = fqdn(item["subdomain"], state["domain"])
-        check_conflicts(client(), state, [(host, state["zone_id"])])
+        check_conflicts(client(), state, public_hosts(state, item))
     store.save(state)
     if enabled:
         start_app(state, app_id, log)

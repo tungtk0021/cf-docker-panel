@@ -11,7 +11,7 @@ from http import HTTPStatus
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import auth, core, custom, docker, store, upgrade, users
+from . import auth, core, custom, databases, docker, store, upgrade, users
 from .cloudflare import Cloudflare
 from .store import PanelError
 
@@ -25,7 +25,8 @@ NEEDS = {
     **dict.fromkeys(("/api/app/toggle", "/api/backup", "/api/repair", "/api/update", "/api/upgrade"), "operator"),
     **dict.fromkeys(("/api/setup", "/api/zones", "/api/settings", "/api/app/install", "/api/app/configure",
                      "/api/app/remove", "/api/custom/add", "/api/custom/delete", "/api/route/add",
-                     "/api/route/remove", "/api/users/add", "/api/users/update", "/api/users/delete"), "admin"),
+                     "/api/route/remove", "/api/users/add", "/api/users/update", "/api/users/delete",
+                     "/api/db/list", "/api/db/add", "/api/db/reset", "/api/db/delete"), "admin"),
 }
 
 
@@ -109,7 +110,8 @@ def overview(session, user):
         entry = {"id": app_id, "name": app["name"], "system": app.get("system", False),
                  "required": app.get("required", False), "default_subdomain": app.get("subdomain", ""),
                  "auto_account": bool(app.get("provision")), "manual_account": app.get("manual_account", False),
-                 "custom": app["custom"], "desc": app.get("desc", ""),
+                 "custom": app["custom"], "desc": app.get("desc", ""), "internal": app.get("internal", False),
+                 "require_access": app.get("require_access", False), "path": app.get("path", ""),
                  "status": statuses.get(app_id), "installed": bool(item)}
         if item:
             entry.update(subdomain=item["subdomain"], access=item["access"], ready=item["ready"],
@@ -130,6 +132,7 @@ def overview(session, user):
         "has_token": admin and bool(store.read_secret("cf_api_token")),
         "backups": sorted((p.name for p in store.BACKUPS.glob("backup-*.tar.gz")), reverse=True),
         "has_password": bool(session.get("password")), "job": JOB.snapshot(),
+        "database": {"ready": databases.installed()} if admin else None,
         "upgrade": upgrade.info(),
     }
 
@@ -294,6 +297,19 @@ class Handler(BaseHTTPRequestHandler):
                     raise PanelError("err.user_self")  # own password: /api/me/password
                 users.change(name, user["username"], data.get("role"), data.get("disabled"), data.get("password"))
             return self.send(200, {"users": users.public()})
+
+        if path == "/api/db/list":
+            return self.send(200, {"databases": databases.listing()})
+        if path.startswith("/api/db/"):
+            # Answered directly, but never while a job runs: a backup stops the database.
+            with store.operation_lock():
+                if path == "/api/db/add":
+                    return self.send(200, databases.add(data.get("name")))
+                if path == "/api/db/reset":
+                    return self.send(200, databases.reset(data.get("name")))
+                if path == "/api/db/delete":
+                    databases.delete(data.get("name"))
+                return self.send(200, {"databases": databases.listing()})
 
         if path == "/api/upgrade":
             if data.get("choice") not in ("check", "later") and not allowed(user, "admin"):

@@ -46,6 +46,9 @@ Sau đó thêm `"app.whoami.desc"` vào mọi file trong `lang/`, rồi tải l�
 | --- | --- |
 | `name`, `order` | Tên hiển thị, thứ tự |
 | `subdomain`, `port` | Tên miền con gợi ý, cổng HTTP trong container |
+| `internal` | `true`: chỉ chạy nội bộ, không tên miền (để `subdomain` rỗng, bỏ `port`) |
+| `require_access` | `true`: luôn bật Cloudflare Access |
+| `path` | Phần thêm sau tên miền trong đường dẫn trên thẻ dịch vụ |
 | `data_dirs` | Thư mục con tạo trong `data/<id>/` (mặc định `["data"]`) |
 | `owner` | UID sở hữu thư mục dữ liệu |
 | `provision` | Tên hàm tạo tài khoản trong `panel/provision.py` |

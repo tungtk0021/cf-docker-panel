@@ -20,9 +20,9 @@ def catalog():
     return dict(sorted(apps.items(), key=lambda item: (item[1].get("order", 99), item[0])))
 
 
-def run(args, timeout=900, check=True):
+def run(args, timeout=900, check=True, input=None):
     try:
-        result = subprocess.run(["docker", *args], capture_output=True, text=True, timeout=timeout)
+        result = subprocess.run(["docker", *args], input=input, capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         raise PanelError("err.docker", message=f"timeout: docker {args[0]}") from None
     if check and result.returncode != 0:

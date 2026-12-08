@@ -46,6 +46,9 @@ Add `"app.whoami.desc"` to every file in `lang/` and reload the page.
 | --- | --- |
 | `name`, `order` | Label and position |
 | `subdomain`, `port` | Suggested subdomain, HTTP port inside the container |
+| `internal` | `true`: internal only, no domain (leave `subdomain` empty, omit `port`) |
+| `require_access` | `true`: Cloudflare Access is always on |
+| `path` | Appended to the domain in the link on the service card |
 | `data_dirs` | Folders created under `data/<id>/` (default `["data"]`) |
 | `owner` | UID owning the data folders |
 | `provision` | Account function in `panel/provision.py` |

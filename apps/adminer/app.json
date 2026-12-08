@@ -1,0 +1,1 @@
+{"name": "Adminer", "order": 9, "subdomain": "db", "port": 8080, "require_access": true, "path": "/?pgsql=cfp-postgres", "data_dirs": []}

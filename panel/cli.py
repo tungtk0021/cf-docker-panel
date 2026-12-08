@@ -3,7 +3,7 @@ import getpass
 import json
 import sys
 
-from . import auth, core, docker, store, upgrade, users
+from . import auth, core, databases, docker, store, upgrade, users
 from .cloudflare import Cloudflare
 from .store import PanelError
 
@@ -91,11 +91,12 @@ def wizard():
         if app.get("system"):
             continue
         if app.get("required") or yes_install(app_id, app["name"]):
-            sub = ask_subdomain(app["name"], app["subdomain"])
+            sub = "" if app.get("internal") else ask_subdomain(app["name"], app["subdomain"])
             payload["apps"][app_id] = {"subdomain": sub}
-    if yes("cli.use_access"):
-        for item in payload["apps"].values():
-            item["access"] = True
+    protect = yes("cli.use_access")
+    for item in payload["apps"].values():
+        item["access"] = protect
+    if protect:
         payload["access_emails"] = ask("field.access_emails", payload["email"])
     payload["overwrite_dns"] = yes("field.overwrite_dns")
 
@@ -120,11 +121,12 @@ def status():
     statuses = docker.statuses()
     print(t("cli.setup_done") if state["setup_done"] else t("cli.setup_pending"))
     for app_id, item in state["apps"].items():
-        host = core.fqdn(item["subdomain"], state["domain"])
         if item.get("disabled"):
             print(f"  {app_id:14} {t('badge.disabled')}")
-        else:
-            print(f"  {app_id:14} {statuses.get(app_id, '-'):10} https://{host}")
+            continue
+        host = core.public_hosts(state, item)
+        where = f"https://{host[0][0]}" if host else t("badge.internal")
+        print(f"  {app_id:14} {statuses.get(app_id, '-'):10} {where}")
     for route in state["routes"]:
         print(f"  {'route':14} {'':10} https://{route['hostname']} -> {route['service']}")
     notice = upgrade.info()
@@ -189,6 +191,28 @@ def user():
         print(f"  {item['username']:20} {item['role']:9} {item['email']}{off}")
 
 
+DB_USAGE = "cfp db list | add <name> | reset <name> | delete <name>"
+
+
+def database():
+    action, args = (sys.argv[2], sys.argv[3:]) if len(sys.argv) > 2 else ("list", [])
+    if len(args) != {"list": 0, "add": 1, "reset": 1, "delete": 1}.get(action, -1):
+        sys.exit(DB_USAGE)
+    if action in ("add", "reset"):
+        with store.operation_lock():
+            result = (databases.add if action == "add" else databases.reset)(args[0])
+        print(t("hint.db_once"))
+        print(" ", result["url"])
+        return
+    if action == "delete":
+        if ask("cli.db_confirm_delete") != args[0]:
+            sys.exit(t("cli.cancelled"))
+        with store.operation_lock():  # taken after the question, so the panel is not held meanwhile
+            databases.delete(args[0])
+    for item in databases.listing():
+        print(f"  {item['name']:32} {item['size']}")
+
+
 COMMANDS = {
     "setup": wizard,
     "status": status,
@@ -202,11 +226,12 @@ COMMANDS = {
     "remove-cloudflare": lambda: core.remove_cloudflare(log),
     "reset-password": reset_password,
     "user": user,
+    "db": database,
     "code": lambda: print(store.setup_code() if not store.load()["admin"] else "-"),
     "is-setup": lambda: sys.exit(0 if store.load()["setup_done"] else 1),
 }
-# These do not touch services, so they need not wait for a running job (users have their own lock).
-NO_LOCK = {"status", "code", "is-setup", "installed", "user", "reset-password"}
+# These need not wait for a running job here: users have their own lock, db locks only its changes.
+NO_LOCK = {"status", "code", "is-setup", "installed", "user", "reset-password", "db"}
 
 
 def main():

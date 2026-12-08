@@ -13,6 +13,8 @@ Mở trang quản lý và đăng nhập. Phiên tự hết hạn sau 30 phút kh
 | File Browser | `files` | Quản lý file (`data/filebrowser/files`) | tự tạo |
 | Vaultwarden | `vault` | Quản lý mật khẩu | mời qua `/admin` |
 | n8n | `n8n` | Tự động hóa | tự tạo |
+| PostgreSQL | không có (nội bộ) | [Database dùng chung](#database) | tạo trong tab Database |
+| Adminer | `db` | Xem dữ liệu PostgreSQL | đăng nhập bằng tài khoản database |
 
 - **Cài đặt:** gạt nút của dịch vụ chưa cài. Muốn đổi tên miền con hay bật Access trước thì mở **Cấu hình**. Nếu lỗi, gạt lại.
 - **Tắt / bật:** gạt nút. Tắt thì dịch vụ dừng, tên miền và Access bị gỡ khỏi Cloudflare, dữ liệu và cấu hình vẫn giữ; khởi động lại máy hay nâng cấp không tự bật lại. Portainer và NPM không tắt được.
@@ -26,6 +28,31 @@ Dịch vụ chỉ được đưa ra Internet sau khi tạo tài khoản thành c
 1. Bấm **Hiện** để xem token quản trị.
 2. Mở `https://vault.<tên-miền>/admin`, nhập token, mời email của bạn.
 3. Mở trang chính của Vaultwarden và đăng ký bằng đúng email đó.
+
+## Database
+
+PostgreSQL chỉ chạy nội bộ: không có tên miền, không mở cổng ra ngoài.
+
+1. Tab **Dịch vụ**: gạt bật **PostgreSQL**.
+2. Tab **Database** (chỉ quản trị): đặt tên, bấm **Tạo database**. Mỗi dự án hay mỗi người một database.
+3. Chép ngay chuỗi kết nối `postgresql://ten:matkhau@cfp-postgres:5432/ten`. Mật khẩu không được lưu; quên thì **Đặt mật khẩu mới**.
+
+- Tài khoản của database này không vào được database khác (vẫn thấy được *tên* các database và tài khoản khác).
+- `cfp-postgres` chỉ phân giải được từ container trong mạng của bộ cài (n8n, dịch vụ tự thêm, hoặc `sudo docker network connect cfp_edge TEN_CONTAINER`).
+- **Xem dữ liệu trên web:** bật **Adminer**, mở đường dẫn trên thẻ dịch vụ (đã chọn sẵn PostgreSQL và `cfp-postgres`), đăng nhập bằng tên và mật khẩu database, **điền cả ô Database bằng tên đó** (để trống sẽ báo không có quyền vào `postgres`). Link **Adminer** trên từng dòng ở tab Database điền sẵn mọi ô trừ mật khẩu. Adminer luôn nằm sau Cloudflare Access và không tắt Access được; cần [bật Access trên Cloudflare](02-cloudflare.md) trước. Ai qua được Access đều tới được màn hình đăng nhập Adminer, và từ đó thử kết nối tới máy chủ khác trong mạng của Adminer, nên chỉ cho người tin cậy.
+- Tài khoản `postgres` thấy mọi database: mật khẩu ở **PostgreSQL → Cấu hình → Hiện**.
+- **Sao lưu** của panel đã gồm database (dịch vụ tạm dừng trong lúc chép). Bản sao vẫn nằm trên máy này: hãy tự chép ra nơi khác.
+- Bộ này dùng PostgreSQL 18. Đừng tự đổi sang bản lớn khác trong `compose.yaml`: dữ liệu sẽ không mở được, phải xuất ra rồi nhập lại.
+- **Gỡ** PostgreSQL mà không tick xóa dữ liệu thì cài lại vẫn còn database.
+
+Trên terminal:
+
+```bash
+sudo ./cfp db list
+sudo ./cfp db add ten_du_an
+sudo ./cfp db reset ten_du_an
+sudo ./cfp db delete ten_du_an
+```
 
 ## Gán tên miền
 
@@ -101,6 +128,7 @@ sudo ./cfp reset-password lan
 | `sudo ./cfp disable <dịch-vụ>` / `enable` | Tắt hoặc bật một dịch vụ |
 | `sudo ./cfp update` | Sao lưu rồi cập nhật dịch vụ |
 | `sudo ./cfp upgrade` | Kiểm tra và nâng cấp bộ này |
+| `sudo ./cfp db list` | [Database](#database): `add`, `reset`, `delete` |
 | `sudo ./cfp code` | Xem mã cài đặt |
 
 ## Cập nhật

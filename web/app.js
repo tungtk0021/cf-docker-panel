@@ -54,6 +54,8 @@ const ICONS = {
   filebrowser: "M3 6h6l2 2h10v11H3V6Z",
   vaultwarden: "M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6l-7-3Zm-2 9 1.5 1.5L15 10",
   n8n: "M5 12a2 2 0 1 0 0 .01M19 6a2 2 0 1 0 0 .01M19 18a2 2 0 1 0 0 .01M7 12h4l6-6m-6 6 6 6",
+  postgres: "M12 3c4.4 0 8 1.1 8 2.5S16.4 8 12 8 4 6.9 4 5.5 7.6 3 12 3Zm-8 2.5v13C4 19.9 7.6 21 12 21s8-1.1 8-2.5v-13M4 12c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5",
+  adminer: "M4 5h16v14H4V5Zm0 5h16M10 10v9",
   other: "M5 5h14v14H5V5Z",
 };
 
@@ -133,10 +135,10 @@ function wizardView(data) {
     zone.disabled = false;
   });
 
-  const rows = data.apps.filter((a) => !a.system).map((app) => {
+  const rows = data.apps.filter((a) => !a.system && !tooNew(a, data)).map((app) => {
     const use = input({ type: "checkbox", checked: app.required || app.installed, disabled: app.required });
     const sub = input({ value: app.subdomain || app.default_subdomain });
-    const [access, accessLabel] = checkbox("field.access", !!app.access);
+    const [access, accessLabel] = checkbox("field.access", !!app.access || app.require_access, app.require_access);
     return {
       app, use, sub, access,
       node: h("div", { class: "svc" },
@@ -145,7 +147,8 @@ function wizardView(data) {
           h("span", { class: "spacer" }), use),
         h("p", { class: "muted" }, t(`app.${app.id}.desc`)),
         app.manual_account ? h("p", { class: "warn" }, t("hint.manual_account")) : null,
-        field("field.subdomain", sub), accessLabel),
+        app.internal ? h("p", {}, h("span", { class: "badge" }, t("badge.internal")))
+          : [field("field.subdomain", sub), accessLabel]),
     };
   });
 
@@ -277,6 +280,9 @@ const openCards = new Set();
 // What the signed-in role may see. The server enforces the same; this only hides dead controls.
 // A backend older than this page sends no "me": it has a single account, the admin.
 const roleOf = (data) => (data.me ? data.me.role : "admin");
+// apps/ is read live, so between "download" and "install" an older backend already lists these.
+// It ignores require_access and would publish Adminer unprotected: not installable until upgraded.
+const tooNew = (app, data) => !("database" in data) && !app.installed && ["postgres", "adminer"].includes(app.id);
 const ROLES = ["viewer", "operator", "admin"];
 
 function serviceCard(app, data, error, overwrite) {
@@ -292,7 +298,8 @@ function serviceCard(app, data, error, overwrite) {
     h("div", {}, h("strong", {}, app.name),
       h("div", { class: `state ${state[1]}` }, h("i", { class: "dot" }), t(state[0]),
         app.required || app.system ? h("span", { class: "badge" }, t("badge.required")) : null,
-        app.custom ? h("span", { class: "badge" }, t("badge.custom")) : null)),
+        app.custom ? h("span", { class: "badge" }, t("badge.custom")) : null,
+        app.internal ? h("span", { class: "badge" }, t("badge.internal")) : null)),
     h("span", { class: "spacer" }));
   const node = h("div", { class: `svc ${installed && !off ? "on" : ""}` },
     head, h("p", { class: "muted break" }, app.custom ? app.desc : t(`app.${app.id}.desc`)));
@@ -303,7 +310,7 @@ function serviceCard(app, data, error, overwrite) {
   }
 
   const sub = input({ value: app.installed ? app.subdomain : app.default_subdomain });
-  const [access, accessLabel] = checkbox("field.access", !!app.access);
+  const [access, accessLabel] = checkbox("field.access", !!app.access || app.require_access, app.require_access);
   const body = () => ({ id: app.id, subdomain: sub.value, access: access.checked, overwrite_dns: overwrite.checked });
   const send = (path, payload, undo) => guard(error, async () => {
     try {
@@ -316,13 +323,14 @@ function serviceCard(app, data, error, overwrite) {
   });
 
   // Operators switch installed services; installing one creates an account in it, so admins only.
-  const locked = (app.required && installed) || roleOf(data) === "viewer" || (!admin && !installed);
+  const locked = (app.required && installed) || roleOf(data) === "viewer" || (!admin && !installed) || tooNew(app, data);
   const power = input({ type: "checkbox", role: "switch", checked: installed && !off, disabled: locked,
     "aria-label": app.name });
   if (!power.disabled) power.dataset.action = "1";
   power.addEventListener("change", () => {
     const undo = () => { power.checked = !power.checked; };
-    const question = !installed ? t("confirm.install", { app: app.name, hostname: hostname(sub.value) })
+    const install = app.internal ? "confirm.install_internal" : "confirm.install";
+    const question = !installed ? t(install, { app: app.name, hostname: hostname(sub.value) })
       : power.checked ? null : t("confirm.disable", { app: app.name });
     if (question && !window.confirm(question)) return undo();
     if (!installed) return send("/api/app/install", body(), undo);
@@ -330,8 +338,8 @@ function serviceCard(app, data, error, overwrite) {
   });
   head.append(power);
 
-  if (installed && !off) {
-    const url = `https://${hostname(app.subdomain)}`;
+  if (installed && !off && !app.internal) {
+    const url = `https://${hostname(app.subdomain)}${app.path || ""}`;
     node.append(h("a", { class: "url", href: url, target: "_blank", rel: "noreferrer" }, hostname(app.subdomain), " ↗"));
   }
   if (app.manual_account) node.append(h("p", { class: "warn" }, t("hint.manual_account")));
@@ -344,9 +352,9 @@ function serviceCard(app, data, error, overwrite) {
     more.append(h("p", { class: "muted" }, t(app.custom ? "hint.custom_secret" : `app.${app.id}.secret`), " ",
       button("btn.show", () => { secret.textContent = app.secret; }, "ghost"), " ", secret));
   }
-  more.append(field("field.subdomain", sub), accessLabel);
+  if (!app.internal) more.append(field("field.subdomain", sub), accessLabel);
   const actions = h("div", { class: "row" });
-  if (installed) actions.append(button("btn.save", () => send("/api/app/configure", body())));
+  if (installed && !app.internal) actions.append(button("btn.save", () => send("/api/app/configure", body())));
   if (app.installed && !app.required) {
     const [wipe, wipeLabel] = checkbox("field.delete_data");
     actions.append(button("btn.remove", () => {
@@ -488,6 +496,56 @@ function accountSection(data, error) {
     mine);
 }
 
+function databaseSection(data) {
+  const error = h("p", { class: "error" });
+  if (!data.database.ready) return h("section", {}, card("title.databases", h("p", { class: "muted" }, t("hint.db_off"))));
+  const list = h("div");
+  const adminer = data.apps.find((a) => a.id === "adminer" && a.installed && a.ready && a.enabled);
+  const browse = (name) => (adminer ? h("a", {
+    href: `https://${adminer.subdomain === "@" ? data.domain : `${adminer.subdomain}.${data.domain}`}` +
+      `/?pgsql=cfp-postgres&username=${name}&db=${name}`, target: "_blank", rel: "noreferrer",
+  }, "Adminer ↗") : null);
+  const result = h("div");  // the connection string: shown once, gone on the next redraw
+  const send = (path, body, then) => guard(error, async () => then(await api(path, body)));
+  const show = (made) => {
+    const url = input({ value: made.url, readOnly: true, "aria-label": "URL" });
+    url.addEventListener("focus", () => url.select());
+    result.replaceChildren(card("title.db_new", h("p", { class: "warn" }, t("hint.db_once")), url,
+      h("p", { class: "muted mono break" },
+        `host=${made.host} port=${made.port} dbname=${made.name} user=${made.user} password=${made.password}`),
+      h("p", { class: "muted" }, t("hint.db_network"))));
+  };
+  const draw = ({ databases }) => {
+    list.replaceChildren(...(databases.length ? databases.map((db) => {
+      const [sure, sureLabel] = checkbox("confirm.db_delete");
+      const remove = button("btn.db_delete", () => send("/api/db/delete", { name: db.name }, (left) => {
+        result.replaceChildren();
+        draw(left);
+      }), "danger");
+      remove.disabled = true;
+      sure.addEventListener("change", () => { remove.disabled = !sure.checked; });
+      return h("div", {}, h("div", { class: "line" }, h("strong", {}, db.name), h("span", { class: "muted" }, db.size),
+        h("span", { class: "spacer" }), browse(db.name)),
+        h("details", {}, h("summary", {}, t("btn.configure")),
+          h("div", { class: "row" }, button("btn.db_reset", () => {
+            if (window.confirm(t("confirm.db_reset", { name: db.name }))) send("/api/db/reset", { name: db.name }, show);
+          }, "ghost")),
+          sureLabel, h("div", { class: "row" }, remove)));
+    }) : [h("p", { class: "muted" }, t("hint.db_empty"))]));
+  };
+  const reload = () => send("/api/db/list", {}, draw);
+  const name = input({ placeholder: "my_project" });
+  const add = button("btn.db_add", () => send("/api/db/add", { name: name.value.trim() }, async (made) => {
+    show(made);
+    name.value = "";
+    await reload();
+  }));
+  // A running job (backup, update) holds the database: the list is fetched when the page redraws.
+  if (!data.job.running) reload();
+  return h("section", {}, card("title.databases", h("p", { class: "muted" }, t("hint.databases")), list,
+    field("field.db_name", name, "hint.db_name"), h("div", { class: "row" }, add), error), result);
+}
+
 function stat(label, value, kind = "") {
   return h("div", { class: `stat ${kind}` }, h("div", { class: "stat-value" }, String(value)),
     h("div", { class: "stat-label" }, t(label)));
@@ -509,7 +567,7 @@ function dashboardView(data) {
   const info = data.upgrade;
   const stats = h("div", { class: "stats" },
     stat("stat.running", `${running}/${enabled.length}`, running === enabled.length ? "ok" : "bad"),
-    stat("stat.domains", enabled.length + data.routes.length + (data.panel.publish ? 1 : 0)),
+    stat("stat.domains", enabled.filter((a) => !a.internal).length + data.routes.length + (data.panel.publish ? 1 : 0)),
     stat("stat.backups", data.backups.length),
     stat("stat.version", t(info.available ? "stat.new" : info.checked_at && !info.error ? "stat.latest" : "stat.unknown"),
       info.available ? "accent" : ""));
@@ -567,6 +625,8 @@ function dashboardView(data) {
   const panels = {
     services,
     ...(admin ? { routes, security } : {}),
+    // A backend older than this page sends no "database".
+    ...(data.database ? { database: databaseSection(data) } : {}),
     ...(operator ? { maintenance } : {}),
     ...(data.me ? { users: accountSection(data, error) } : {}),
   };
@@ -597,7 +657,16 @@ function showJob(job) {
   $("job-log").replaceChildren(...job.log.map((line) => h("li", {}, t(line.key, line.params))));
   $("job-log").scrollTop = $("job-log").scrollHeight;
   $("job-error").textContent = job.error ? t(job.error.key, job.error.params) : "";
-  document.querySelectorAll("#view button:not(.tab), #view [data-action]").forEach((b) => { b.disabled = job.running; });
+  // Give back only what the job took: a delete button waiting for its tick stays disabled.
+  document.querySelectorAll("#view button:not(.tab), #view [data-action]").forEach((b) => {
+    if (job.running && !b.disabled) {
+      b.disabled = true;
+      b.dataset.held = "1";
+    } else if (!job.running && b.dataset.held) {
+      b.disabled = false;
+      delete b.dataset.held;
+    }
+  });
 }
 
 function watchJob() {

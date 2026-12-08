@@ -9,7 +9,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import docker, store
+from . import databases, docker, store
 from .store import PanelError
 
 
@@ -133,5 +133,19 @@ def filebrowser(account, secret):
     docker.compose("filebrowser", "up", "-d")
 
 
+def postgres(account, secret):
+    """No panel account here. Wait until it answers, then make the shown password true:
+    the image only reads it on the very first start, and a reinstall has a new one."""
+    # -h: the temporary server of the first start listens on the socket only.
+    deadline = time.time() + 120
+    while docker.compose("postgres", "exec", "-T", "postgres", "pg_isready", "-q", "-h", "127.0.0.1",
+                         check=False).returncode != 0:
+        if time.time() > deadline:
+            raise PanelError("err.app_not_ready", app="postgres")
+        time.sleep(2)
+    quoted = secret.replace("'", "''")
+    databases.psql(f"ALTER ROLE postgres PASSWORD '{quoted}';")
+
+
 PROVISIONERS = {"portainer": portainer, "npm": npm, "n8n": n8n, "dozzle": dozzle,
-                "filebrowser": filebrowser}
+                "filebrowser": filebrowser, "postgres": postgres}

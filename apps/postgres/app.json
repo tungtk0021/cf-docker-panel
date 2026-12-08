@@ -1,0 +1,1 @@
+{"name": "PostgreSQL", "order": 8, "internal": true, "subdomain": "", "provision": "postgres", "data_dirs": ["data"], "show_secret": true}

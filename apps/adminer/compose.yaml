@@ -1,0 +1,12 @@
+services:
+  adminer:
+    image: adminer:5.5.1
+    restart: unless-stopped
+    environment:
+      ADMINER_DEFAULT_SERVER: cfp-postgres
+    security_opt: ["no-new-privileges:true"]
+    networks: [edge]
+networks:
+  edge:
+    external: true
+    name: ${CFP_NETWORK:?}

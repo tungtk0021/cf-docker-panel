@@ -13,6 +13,8 @@ Sign in to the panel. Sessions expire after 30 idle minutes. One operation runs 
 | File Browser | `files` | Files (`data/filebrowser/files`) | automatic |
 | Vaultwarden | `vault` | Password manager | invite via `/admin` |
 | n8n | `n8n` | Automation | automatic |
+| PostgreSQL | none (internal) | [Shared database](#databases) | made in the Database tab |
+| Adminer | `db` | Browse PostgreSQL data | sign in with a database login |
 
 - **Install:** flip the switch of a service that is not installed. Open **Configure** first to change its subdomain or Access. Flip again after a failure.
 - **Off / on:** flip the switch. Off stops the service and removes its domain and Access from Cloudflare; data and settings stay, and reboots or upgrades do not turn it back on. Portainer and NPM cannot be turned off.
@@ -26,6 +28,31 @@ A service is published only after its account was created. Change service passwo
 1. Press **Show** to reveal the admin token.
 2. Open `https://vault.<domain>/admin`, enter it and invite your email.
 3. Register on the Vaultwarden home page with that email.
+
+## Databases
+
+PostgreSQL runs internally only: no domain, no port open to the outside.
+
+1. **Services** tab: switch **PostgreSQL** on.
+2. **Database** tab (admins only): enter a name, press **Create database**. One database per project or person.
+3. Copy the connection string `postgresql://name:password@cfp-postgres:5432/name` at once. The password is not stored; if lost, use **Set a new password**.
+
+- A database login cannot open any other database (it can still see the *names* of other databases and logins).
+- `cfp-postgres` resolves only for containers on the panel's network (n8n, services you add, or `sudo docker network connect cfp_edge CONTAINER_NAME`).
+- **Browse data:** switch **Adminer** on, open the link on its card (PostgreSQL and `cfp-postgres` are preselected) and sign in with the database name and password, **putting the same name in the Database field** (left empty, it reports no permission for `postgres`). The **Adminer** link on each row of the Database tab fills everything but the password. Adminer is always behind Cloudflare Access, which cannot be turned off; [enable Access on Cloudflare](02-cloudflare.md) first. Whoever passes Access reaches the Adminer sign-in page and can try other hosts on Adminer's network from it, so allow trusted people only.
+- The `postgres` superuser sees every database: its password is under **PostgreSQL → Configure → Show**.
+- The panel's **backup** includes the databases (the service pauses while copying). The copy stays on this server: move it elsewhere yourself.
+- This project uses PostgreSQL 18. Do not change to another major version in `compose.yaml`: the data would not open; dump and restore instead.
+- **Remove** PostgreSQL without deleting its data and a reinstall still has the databases.
+
+In the terminal:
+
+```bash
+sudo ./cfp db list
+sudo ./cfp db add my_project
+sudo ./cfp db reset my_project
+sudo ./cfp db delete my_project
+```
 
 ## Domain mappings
 
@@ -96,6 +123,7 @@ sudo ./cfp reset-password lan
 | `sudo ./cfp disable <service>` / `enable` | Turn a service off or on |
 | `sudo ./cfp update` | Back up, then update services |
 | `sudo ./cfp upgrade` | Check for and install a new version of this project |
+| `sudo ./cfp db list` | [Databases](#databases): `add`, `reset`, `delete` |
 | `sudo ./cfp code` | Show the setup code |
 
 ## Updates
