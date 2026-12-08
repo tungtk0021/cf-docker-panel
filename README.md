@@ -39,6 +39,20 @@ If the server IP is not in 10.x, 192.168.x or 172.16–31.x, the panel listens o
   sudo CFP_BIND=0.0.0.0 ./install.sh
   ```
 
+## Cloudflare API token
+
+- Tạo token / Create the token: <https://dash.cloudflare.com/profile/api-tokens> → **Create Token** → **Create Custom Token** (**Start from scratch**)
+- Hướng dẫn của Cloudflare / Official guide: <https://developers.cloudflare.com/fundamentals/api/get-started/create-token/>
+
+| Phạm vi / Scope | Quyền / Permission | Mức / Level |
+| --- | --- | --- |
+| Account | Cloudflare Tunnel | Edit |
+| Account | Access: Apps and Policies (chỉ khi dùng Access / only with Access) | Edit |
+| Zone | DNS | Edit |
+| Zone | Zone | Read |
+
+Chi tiết / Details: [Tiếng Việt](docs/vi/02-cloudflare.md) · [English](docs/en/02-cloudflare.md)
+
 ## Lệnh / Commands
 
 | Lệnh | Tác dụng |

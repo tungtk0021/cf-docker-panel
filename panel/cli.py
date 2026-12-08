@@ -69,6 +69,11 @@ def wizard():
         payload["password"] = new_password()
         core.check_account(payload)
 
+    print(f"\n{t('hint.token')}")
+    for key in ("perm.tunnel", "perm.dns", "perm.zone", "perm.access"):
+        print("  -", t(key))
+    print(f"{t('link.create_token')}: https://dash.cloudflare.com/profile/api-tokens")
+    print(f"{t('link.token_docs')}: https://developers.cloudflare.com/fundamentals/api/get-started/create-token/")
     payload["api_token"] = getpass.getpass(t("field.api_token") + ": ").strip()
     zones = Cloudflare(payload["api_token"]).zones()
     if not zones:

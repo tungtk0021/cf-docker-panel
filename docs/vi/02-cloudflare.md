@@ -2,6 +2,8 @@
 
 ## Tạo API token
 
+Hướng dẫn chính thức của Cloudflare: <https://developers.cloudflare.com/fundamentals/api/get-started/create-token/>
+
 Mở <https://dash.cloudflare.com/profile/api-tokens> → **Create Token** → **Start from scratch**. Tạo **hai policy**:
 
 | Policy | Phạm vi | Quyền | Mức |

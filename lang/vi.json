@@ -131,5 +131,6 @@
   "hint.upgrade_unknown": "Chưa kiểm tra bản mới.",
   "hint.upgrade_error": "Không kiểm tra được bản mới: {message}",
   "hint.upgrade_failed": "Lần nâng cấp trước bị lỗi. Trên máy chủ chạy: sudo ./cfp upgrade",
-  "cli.upgrade_available": "Có bản mới {version}. Trên máy chủ chạy: sudo ./cfp upgrade"
+  "cli.upgrade_available": "Có bản mới {version}. Trên máy chủ chạy: sudo ./cfp upgrade",
+  "link.token_docs": "Hướng dẫn tạo token của Cloudflare"
 }

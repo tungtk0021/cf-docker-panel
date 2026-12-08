@@ -2,6 +2,8 @@
 
 ## Create the API token
 
+Cloudflare's official guide: <https://developers.cloudflare.com/fundamentals/api/get-started/create-token/>
+
 Open <https://dash.cloudflare.com/profile/api-tokens> → **Create Token** → **Start from scratch**, with **two policies**:
 
 | Policy | Scope | Permission | Level |
