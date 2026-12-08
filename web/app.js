@@ -143,7 +143,11 @@ function wizardView(data) {
     watchJob();
   });
 
+  const upgradeError = h("p", { class: "error" });
+  const [upgradeNotice] = upgradeCards(data, upgradeError);
+
   $("view").replaceChildren(
+    upgradeNotice, upgradeError,
     card("title.account", h("p", { class: "muted" }, t("hint.account")),
       field("field.username", username), field("field.email", email),
       known ? null : [field("field.password", password, "hint.password"),
@@ -178,39 +182,58 @@ function watchUpgrade(since) {
   }, 4000);
 }
 
+// Ask the host to look again when the page opens, without redrawing the page,
+// so nothing typed into the setup form is lost.
+const UPGRADE_FRESH = 600; // seconds
+async function autoCheck(before, draw, slot) {
+  if (before.result === "running" || Date.now() / 1000 - before.checked_at < UPGRADE_FRESH) return;
+  await api("/api/upgrade", { choice: "check" });
+  for (let tries = 0; tries < 15; tries++) {
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    if (!slot.isConnected) return;
+    const { upgrade } = await api("/api/overview");
+    if (upgrade.checked_at !== before.checked_at) return draw(upgrade);
+  }
+}
+
 function upgradeCards(data, error) {
-  const info = data.upgrade;
-  const choose = (choice) => guard(error, async () => {
-    await api("/api/upgrade", { choice });
-    if (choice === "install") {
-      $("view").replaceChildren(card("title.upgrade", h("p", {}, t("hint.upgrade_running"))));
-      watchUpgrade(null);
-    } else if (choice === "check") {
-      watchUpgrade(info.checked_at);
-    } else {
-      await render();
-    }
-  });
-  const install = () => button("btn.upgrade_install", () => {
-    if (window.confirm(t("confirm.upgrade"))) choose("install");
-  });
-  const name = info.version ? `${info.version} (${info.latest})` : info.latest;
-  const notice = info.show ? card("title.upgrade", h("p", {}, h("strong", {}, name)),
-    h("ul", { class: "muted" }, info.notes.map((line) => h("li", {}, line))),
-    h("div", { class: "row" }, install(),
-      button("btn.upgrade_skip", () => choose("skip"), "ghost"),
-      button("btn.upgrade_later", () => choose("later"), "ghost"))) : null;
-  let state = "hint.upgrade_unknown";
-  if (info.error) state = "hint.upgrade_error";
-  else if (info.result === "failed") state = "hint.upgrade_failed";
-  else if (info.available) state = "cli.upgrade_available";
-  else if (info.checked_at) state = "hint.upgrade_none";
-  const line = [
-    h("p", { class: "muted" }, t(state, { version: name, message: info.error })),
-    h("div", { class: "row" }, button("btn.upgrade_check", () => choose("check"), "ghost"),
-      info.available && !info.show ? install() : null),
-  ];
-  return [notice, line];
+  const noticeSlot = h("div");
+  const lineSlot = h("div");
+  const draw = (info) => {
+    const choose = (choice) => guard(error, async () => {
+      const after = await api("/api/upgrade", { choice });
+      if (choice === "install") {
+        $("view").replaceChildren(card("title.upgrade", h("p", {}, t("hint.upgrade_running"))));
+        watchUpgrade(null);
+      } else if (choice === "check") {
+        watchUpgrade(info.checked_at);
+      } else {
+        draw(after);
+      }
+    });
+    const install = () => button("btn.upgrade_install", () => {
+      if (window.confirm(t("confirm.upgrade"))) choose("install");
+    });
+    const name = info.version ? `${info.version} (${info.latest})` : info.latest;
+    noticeSlot.replaceChildren(...(info.show ? [card("title.upgrade", h("p", {}, h("strong", {}, name)),
+      h("ul", { class: "muted" }, info.notes.map((line) => h("li", {}, line))),
+      h("div", { class: "row" }, install(),
+        button("btn.upgrade_skip", () => choose("skip"), "ghost"),
+        button("btn.upgrade_later", () => choose("later"), "ghost")))] : []));
+    let state = "hint.upgrade_unknown";
+    if (info.error) state = "hint.upgrade_error";
+    else if (info.result === "failed") state = "hint.upgrade_failed";
+    else if (info.available) state = "cli.upgrade_available";
+    else if (info.checked_at) state = "hint.upgrade_none";
+    lineSlot.replaceChildren(
+      h("p", { class: "muted" }, t(state, { version: name, message: info.error })),
+      h("div", { class: "row" }, button("btn.upgrade_check", () => choose("check"), "ghost"),
+        info.available && !info.show ? install() : ""));
+  };
+  draw(data.upgrade);
+  // Wait until the caller has put the slot on the page. A failed check is not worth a message.
+  setTimeout(() => autoCheck(data.upgrade, draw, noticeSlot).catch(() => {}), 0);
+  return [noticeSlot, lineSlot];
 }
 
 // --- management ------------------------------------------------------------
@@ -277,7 +300,7 @@ function dashboardView(data) {
   const [panelAccess, panelAccessLabel] = checkbox("field.access", data.panel.access);
 
   $("view").replaceChildren(
-    ...(upgradeNotice ? [upgradeNotice] : []),
+    upgradeNotice,
     card("title.services", overwriteLabel, error, services),
     card("title.routes", h("p", { class: "muted" }, t("hint.routes")), routes,
       field("field.subdomain", routeSub), field("field.domain", routeZone),

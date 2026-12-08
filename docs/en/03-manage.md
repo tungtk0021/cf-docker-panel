@@ -75,7 +75,7 @@ Versions are pinned in `apps/*/compose.yaml`. **Update services** pulls those ve
 
 ## Upgrading this project
 
-The server checks the tracked Git branch once a day. When there is something newer, the panel shows it with three choices:
+The server checks the tracked Git branch once a day, and again when you open the web page if the last check is over 10 minutes old. When there is something newer, the page (first setup included) shows it with three choices:
 
 - **Install new version:** pull the code and run the installer again (it backs up first). The panel restarts; sign in again.
 - **Skip this version:** stay quiet until an even newer one appears.

@@ -80,7 +80,7 @@ Phiên bản dịch vụ được ghim trong `apps/*/compose.yaml`. **Cập nh�
 
 ## Nâng cấp bộ này
 
-Máy chủ tự kiểm tra bản mới mỗi ngày (so với nhánh Git đang theo dõi). Có bản mới thì trang quản lý hiện thông báo với ba lựa chọn:
+Máy chủ tự kiểm tra bản mới mỗi ngày (so với nhánh Git đang theo dõi), và kiểm tra lại khi bạn mở trang web nếu lần trước đã quá 10 phút. Có bản mới thì trang web (cả màn hình cài lần đầu) hiện thông báo với ba lựa chọn:
 
 - **Cài bản mới:** lấy mã mới, chạy lại bộ cài (sao lưu trước). Trang quản lý khởi động lại, cần đăng nhập lại.
 - **Bỏ qua bản này:** không nhắc nữa cho tới khi có bản mới hơn.
