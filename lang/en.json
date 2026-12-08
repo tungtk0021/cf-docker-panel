@@ -50,7 +50,7 @@
   "hint.manual_account": "This service has no automatic account: open it right after installing and create the admin, or turn on Access.",
   "hint.routes": "Point any name to a container, another machine in your network, or this server. DNS and the tunnel route are created for you.",
   "hint.service": "Examples: http://192.168.1.10:8080, http://host.docker.internal:3000, ssh://host.docker.internal:22",
-  "hint.maintenance": "Update makes a backup first. Services pause briefly while backing up. To update the panel itself run: sudo ./install.sh",
+  "hint.maintenance": "Updating services backs up first. Services pause during the backup.",
   "link.create_token": "Open the Cloudflare API token page",
   "perm.tunnel": "Account → Cloudflare Tunnel (or “Cloudflare One Connector: cloudflared”) → Edit",
   "perm.dns": "Zone → DNS → Edit",
@@ -119,5 +119,17 @@
   "err.unknown_app": "Unknown service.",
   "err.already_installed": "Already installed.",
   "err.required_app": "This service is required and cannot be removed.",
-  "err.internal": "Unexpected error: {message}"
+  "err.internal": "Unexpected error: {message}",
+  "title.upgrade": "Upgrade available",
+  "btn.upgrade_install": "Install new version",
+  "btn.upgrade_skip": "Skip this version",
+  "btn.upgrade_later": "Remind me later",
+  "btn.upgrade_check": "Check for upgrade",
+  "confirm.upgrade": "Install the new version? It backs up first, then restarts the services and the panel.",
+  "hint.upgrade_running": "Upgrading. The panel will restart; sign in again in a few minutes.",
+  "hint.upgrade_none": "You have the latest version.",
+  "hint.upgrade_unknown": "Not checked for upgrades yet.",
+  "hint.upgrade_error": "Could not check for upgrades: {message}",
+  "hint.upgrade_failed": "The last upgrade failed. On the server run: sudo ./cfp upgrade",
+  "cli.upgrade_available": "Version {version} is available. On the server run: sudo ./cfp upgrade"
 }

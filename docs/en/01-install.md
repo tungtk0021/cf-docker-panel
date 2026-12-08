@@ -16,11 +16,11 @@ sudo apt-get update && sudo apt-get install -y git
 ```
 
 ```bash
-sudo git clone https://github.com/tungtk0021/cf-docker-panel.git /home/cf-docker-panel
+sudo git clone https://github.com/tungtk0021/cf-docker-panel.git /opt/cf-docker-panel
 ```
 
 ```bash
-cd /home/cf-docker-panel
+cd /opt/cf-docker-panel
 ```
 
 If the repository is private, add the server's SSH key (`sudo` runs as `root`) to the repository's **Deploy keys**, then use `git@github.com:tungtk0021/cf-docker-panel.git` instead.

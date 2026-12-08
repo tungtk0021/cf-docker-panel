@@ -11,7 +11,7 @@ from http import HTTPStatus
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import auth, core, docker, store
+from . import auth, core, docker, store, upgrade
 from .cloudflare import Cloudflare
 from .store import PanelError
 
@@ -95,6 +95,7 @@ def overview(session):
         "admin": {k: v for k, v in (state["admin"] or {}).items() if k != "hash"},
         "backups": sorted((p.name for p in store.BACKUPS.glob("backup-*.tar.gz")), reverse=True),
         "has_password": bool(session.get("password")), "job": JOB.snapshot(),
+        "upgrade": upgrade.info(),
     }
 
 
@@ -227,6 +228,12 @@ class Handler(BaseHTTPRequestHandler):
             if not token:
                 raise PanelError("err.no_token")
             return self.send(200, {"zones": Cloudflare(token).zones()})
+
+        if path == "/api/upgrade":
+            if data.get("choice") == "install" and JOB.running:
+                raise store.Busy()
+            upgrade.choose(data.get("choice"))
+            return self.send(200, upgrade.info())
 
         account = {**(state["admin"] or {}), "password": session.get("password", "")}
         if path == "/api/setup":

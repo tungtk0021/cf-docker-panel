@@ -71,11 +71,32 @@ sudo ./cfp reset-password
 | `sudo ./cfp up` | Áp dụng lại cấu hình đã lưu |
 | `sudo ./cfp backup` | Sao lưu |
 | `sudo ./cfp update` | Sao lưu rồi cập nhật dịch vụ |
+| `sudo ./cfp upgrade` | Kiểm tra và nâng cấp bộ này |
 | `sudo ./cfp code` | Xem mã cài đặt |
 
 ## Cập nhật
 
 Phiên bản dịch vụ được ghim trong `apps/*/compose.yaml`. **Cập nhật dịch vụ** tải đúng các phiên bản đó, nên muốn có bản mới hơn thì lấy mã mới (`sudo git pull` rồi `sudo ./install.sh`) hoặc tự sửa số phiên bản. Đọc ghi chú phát hành trước khi nâng phiên bản lớn.
+
+## Nâng cấp bộ này
+
+Máy chủ tự kiểm tra bản mới mỗi ngày (so với nhánh Git đang theo dõi). Có bản mới thì trang quản lý hiện thông báo với ba lựa chọn:
+
+- **Cài bản mới:** lấy mã mới, chạy lại bộ cài (sao lưu trước). Trang quản lý khởi động lại, cần đăng nhập lại.
+- **Bỏ qua bản này:** không nhắc nữa cho tới khi có bản mới hơn.
+- **Xem lại sau:** nhắc lại sau 24 giờ.
+
+Trên terminal:
+
+```bash
+sudo ./cfp upgrade
+```
+
+Bộ cài không tự cài khi bạn chưa chọn, và dừng lại nếu mã nguồn có sửa đổi chưa commit. Nếu lỗi, xem log:
+
+```bash
+sudo journalctl -u cfp-upgrade.service
+```
 
 ## Gỡ toàn bộ
 
@@ -90,4 +111,14 @@ sudo docker ps -aq --filter "name=^cfp-" | xargs -r sudo docker rm -f
 ```
 
 4. Trên Cloudflare: xóa tunnel `cfp-...`, các bản ghi DNS còn lại và ứng dụng Access.
-5. Xóa thư mục dự án và mạng `cfp_edge`.
+5. Tắt kiểm tra bản mới:
+
+```bash
+sudo systemctl disable --now cfp-upgrade.path cfp-upgrade-check.timer
+```
+
+```bash
+sudo rm /etc/systemd/system/cfp-upgrade*
+```
+
+6. Xóa thư mục dự án và mạng `cfp_edge`.

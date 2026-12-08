@@ -16,11 +16,11 @@ sudo apt-get update && sudo apt-get install -y git
 ```
 
 ```bash
-sudo git clone https://github.com/tungtk0021/cf-docker-panel.git /home/cf-docker-panel
+sudo git clone https://github.com/tungtk0021/cf-docker-panel.git /opt/cf-docker-panel
 ```
 
 ```bash
-cd /home/cf-docker-panel
+cd /opt/cf-docker-panel
 ```
 
 Nếu repo để riêng tư, thêm khóa SSH của máy chủ (user chạy `sudo` là `root`) vào **Deploy keys** của repo, rồi thay địa chỉ bằng `git@github.com:tungtk0021/cf-docker-panel.git`.

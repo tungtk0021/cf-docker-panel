@@ -3,7 +3,7 @@ import getpass
 import json
 import sys
 
-from . import auth, core, docker, store
+from . import auth, core, docker, store, upgrade
 from .cloudflare import Cloudflare
 from .store import PanelError
 
@@ -117,6 +117,9 @@ def status():
         print(f"  {app_id:14} {statuses.get(app_id, '-'):10} https://{host}")
     for route in state["routes"]:
         print(f"  {'route':14} {'':10} https://{route['hostname']} -> {route['service']}")
+    notice = upgrade.info()
+    if notice["show"]:
+        print(t("cli.upgrade_available", version=notice["version"] or notice["latest"]))
 
 
 def reset_password():

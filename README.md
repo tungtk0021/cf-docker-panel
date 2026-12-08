@@ -8,11 +8,11 @@ sudo apt-get update && sudo apt-get install -y git
 ```
 
 ```bash
-sudo git clone https://github.com/tungtk0021/cf-docker-panel.git /home/cf-docker-panel
+sudo git clone https://github.com/tungtk0021/cf-docker-panel.git /opt/cf-docker-panel
 ```
 
 ```bash
-cd /home/cf-docker-panel && sudo ./install.sh
+cd /opt/cf-docker-panel && sudo ./install.sh
 ```
 
 Repo riêng tư thì thêm khóa SSH của máy vào **Deploy keys**, rồi clone bằng `git@github.com:tungtk0021/cf-docker-panel.git`.
@@ -49,6 +49,7 @@ If the server IP is not in 10.x, 192.168.x or 172.16–31.x, the panel listens o
 | `sudo ./cfp up` | Áp dụng lại cấu hình đã lưu |
 | `sudo ./cfp backup` | Sao lưu `config/` và `data/` vào `backups/` |
 | `sudo ./cfp update` | Sao lưu rồi cập nhật dịch vụ |
+| `sudo ./cfp upgrade` | Kiểm tra bản mới của bộ này: cài, bỏ qua hoặc xem lại sau |
 | `sudo ./cfp reset-password` | Đổi mật khẩu trang quản lý |
 
 ## Chuyển máy / Move to another server

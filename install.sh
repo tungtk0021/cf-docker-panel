@@ -69,7 +69,7 @@ TZ=${TZ_NAME:-UTC}
 CFP_SERVER_NAME=$(hostname -s)
 EOF
 umask 022
-chmod +x cfp install.sh
+chmod +x cfp install.sh upgrade.sh
 
 say "Dựng trang quản lý / Building the panel"
 docker network inspect "${PREFIX}_edge" >/dev/null 2>&1 || docker network create "${PREFIX}_edge" >/dev/null
@@ -78,6 +78,23 @@ docker compose -p "${PREFIX}-panel" up -d --build --force-recreate --wait
 if ./cfp is-setup; then
   say "Đã cài trước đó: sao lưu rồi áp dụng phiên bản hiện tại / Existing install: backup, then apply"
   ./cfp update
+fi
+
+# Upgrade notice: remember what is installed, check daily, and let the panel ask for an install.
+if [[ -d .git ]] && command -v git >/dev/null; then
+  (umask 077; mkdir -p config/update)
+  git rev-parse HEAD > config/update/installed
+  if [[ -d /run/systemd/system ]]; then
+    unit() { printf '%b' "$2" > "/etc/systemd/system/$PREFIX-$1"; }
+    run="[Service]\nType=oneshot\nEnvironment=HOME=/root\nExecStart=$ROOT/upgrade.sh"
+    unit upgrade.service "[Unit]\nDescription=CF Docker Panel upgrade requested in the panel\n$run request\n"
+    unit upgrade.path "[Path]\nPathExists=$ROOT/config/update/request\n[Install]\nWantedBy=paths.target\n"
+    unit upgrade-check.service "[Unit]\nDescription=CF Docker Panel upgrade check\n$run check\n"
+    unit upgrade-check.timer "[Timer]\nOnBootSec=5min\nOnUnitActiveSec=1d\nRandomizedDelaySec=10min\n[Install]\nWantedBy=timers.target\n"
+    systemctl daemon-reload
+    systemctl enable --now "$PREFIX-upgrade.path" "$PREFIX-upgrade-check.timer" >/dev/null 2>&1 \
+      || echo "Không bật được kiểm tra bản mới / Could not enable the upgrade check"
+  fi
 fi
 
 if [[ "$BIND" == 127.0.0.1 ]]; then

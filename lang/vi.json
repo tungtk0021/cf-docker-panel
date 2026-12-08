@@ -50,7 +50,7 @@
   "hint.manual_account": "Dịch vụ này không tự tạo được tài khoản: hãy mở ngay sau khi cài để tạo admin, hoặc bật Access.",
   "hint.routes": "Trỏ tên miền bất kỳ tới container, máy khác trong mạng, hoặc chính máy chủ này. DNS và route tunnel được tạo tự động.",
   "hint.service": "Ví dụ: http://192.168.1.10:8080, http://host.docker.internal:3000, ssh://host.docker.internal:22",
-  "hint.maintenance": "Cập nhật sẽ sao lưu trước. Dịch vụ tạm dừng trong lúc sao lưu. Để cập nhật chính trang quản lý, chạy: sudo ./install.sh",
+  "hint.maintenance": "Cập nhật dịch vụ sẽ sao lưu trước. Dịch vụ tạm dừng trong lúc sao lưu.",
   "link.create_token": "Mở trang tạo API token của Cloudflare",
   "perm.tunnel": "Account → Cloudflare Tunnel (hoặc “Cloudflare One Connector: cloudflared”) → Edit",
   "perm.dns": "Zone → DNS → Edit",
@@ -119,5 +119,17 @@
   "err.unknown_app": "Dịch vụ không tồn tại.",
   "err.already_installed": "Dịch vụ đã được cài.",
   "err.required_app": "Dịch vụ bắt buộc, không thể gỡ.",
-  "err.internal": "Lỗi không mong đợi: {message}"
+  "err.internal": "Lỗi không mong đợi: {message}",
+  "title.upgrade": "Có bản nâng cấp",
+  "btn.upgrade_install": "Cài bản mới",
+  "btn.upgrade_skip": "Bỏ qua bản này",
+  "btn.upgrade_later": "Xem lại sau",
+  "btn.upgrade_check": "Kiểm tra bản mới",
+  "confirm.upgrade": "Cài bản mới? Hệ thống sẽ sao lưu, khởi động lại dịch vụ và trang quản lý.",
+  "hint.upgrade_running": "Đang nâng cấp. Trang quản lý sẽ khởi động lại, bạn cần đăng nhập lại sau vài phút.",
+  "hint.upgrade_none": "Đang là bản mới nhất.",
+  "hint.upgrade_unknown": "Chưa kiểm tra bản mới.",
+  "hint.upgrade_error": "Không kiểm tra được bản mới: {message}",
+  "hint.upgrade_failed": "Lần nâng cấp trước bị lỗi. Trên máy chủ chạy: sudo ./cfp upgrade",
+  "cli.upgrade_available": "Có bản mới {version}. Trên máy chủ chạy: sudo ./cfp upgrade"
 }

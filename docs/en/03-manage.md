@@ -66,11 +66,32 @@ sudo ./cfp reset-password
 | `sudo ./cfp up` | Re-apply the saved configuration |
 | `sudo ./cfp backup` | Back up |
 | `sudo ./cfp update` | Back up, then update services |
+| `sudo ./cfp upgrade` | Check for and install a new version of this project |
 | `sudo ./cfp code` | Show the setup code |
 
 ## Updates
 
 Versions are pinned in `apps/*/compose.yaml`. **Update services** pulls those versions, so newer releases arrive with new code (`sudo git pull`, then `sudo ./install.sh`) or by editing the tag. Read release notes before major upgrades.
+
+## Upgrading this project
+
+The server checks the tracked Git branch once a day. When there is something newer, the panel shows it with three choices:
+
+- **Install new version:** pull the code and run the installer again (it backs up first). The panel restarts; sign in again.
+- **Skip this version:** stay quiet until an even newer one appears.
+- **Remind me later:** ask again in 24 hours.
+
+In the terminal:
+
+```bash
+sudo ./cfp upgrade
+```
+
+Nothing is installed until you choose it, and an upgrade stops if the code has uncommitted changes. If it fails, read the log:
+
+```bash
+sudo journalctl -u cfp-upgrade.service
+```
 
 ## Uninstall
 
@@ -85,4 +106,14 @@ sudo docker ps -aq --filter "name=^cfp-" | xargs -r sudo docker rm -f
 ```
 
 4. In Cloudflare, delete the `cfp-...` tunnel, remaining DNS records and Access applications.
-5. Delete the project folder and the `cfp_edge` network.
+5. Turn the upgrade check off:
+
+```bash
+sudo systemctl disable --now cfp-upgrade.path cfp-upgrade-check.timer
+```
+
+```bash
+sudo rm /etc/systemd/system/cfp-upgrade*
+```
+
+6. Delete the project folder and the `cfp_edge` network.

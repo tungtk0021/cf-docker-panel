@@ -3,6 +3,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -17,7 +18,7 @@ for name in ("apps", "lang", "web"):
     shutil.copytree(REPO / name, TMP / name)
 
 import fake_cloudflare  # noqa: E402
-from panel import auth, cloudflare, core, docker, provision, store  # noqa: E402
+from panel import auth, cloudflare, core, docker, provision, store, upgrade  # noqa: E402
 from panel.store import PanelError  # noqa: E402
 
 ACCOUNT = {"username": "boss", "email": "boss@example.test", "password": "Sup3r-secret-pass"}
@@ -129,6 +130,96 @@ class CoreTest(unittest.TestCase):
             (store.BACKUPS / f"backup-2000010{index}-000000.tar.gz").write_text("old")
         core.backup(quiet)
         self.assertEqual(len(list(store.BACKUPS.glob("backup-*.tar.gz"))), 5)
+
+
+class UpgradeNoticeTest(unittest.TestCase):
+    def setUp(self):
+        shutil.rmtree(store.CONFIG, ignore_errors=True)
+        store.init_dirs()
+        upgrade.DIR.mkdir()
+        (upgrade.DIR / "status").write_text("available=1\nlatest=abc1234def\nversion=2.0\nchecked_at=5\nerror=\n")
+
+    def test_skip_hides_only_that_version(self):
+        self.assertTrue(upgrade.info()["show"])
+        upgrade.choose("skip")
+        self.assertFalse(upgrade.info()["show"])
+        self.assertTrue(upgrade.info()["available"])
+        (upgrade.DIR / "status").write_text("available=1\nlatest=fff\n")
+        self.assertTrue(upgrade.info()["show"])
+
+    def test_later_install_and_bad_choice(self):
+        upgrade.choose("later")
+        self.assertFalse(upgrade.info()["show"])
+        upgrade.choose("install")
+        self.assertEqual((upgrade.DIR / "request").read_text(), "apply")
+        with self.assertRaises(PanelError):
+            upgrade.choose("rm -rf /")
+
+
+@unittest.skipUnless(os.geteuid() == 0 and shutil.which("git"), "needs root and git")
+class UpgradeScriptTest(unittest.TestCase):
+    """upgrade.sh against two local repositories, with a stand-in install.sh."""
+
+    def setUp(self):
+        base = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, base)
+        self.source, self.server = base / "source", base / "server"
+        self.source.mkdir()
+        self.git(self.source, "init", "-q", "-b", "main")
+        shutil.copy(REPO / "upgrade.sh", self.source)
+        (self.source / ".gitignore").write_text("/config/\n")
+        self.commit("1.0", "git rev-parse HEAD > config/update/installed")
+        self.git(base, "clone", "-q", str(self.source), str(self.server))
+
+    def git(self, where, *args):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.test", *args],
+                       cwd=where, check=True, capture_output=True)
+
+    def commit(self, version, install):
+        (self.source / "VERSION").write_text(version + "\n")
+        (self.source / "install.sh").write_text(install + "\n")
+        self.git(self.source, "add", "-A")
+        self.git(self.source, "commit", "-q", "-m", f"release {version}")
+
+    def run_script(self, action, request=None):
+        if request:
+            (self.server / "config/update").mkdir(parents=True, exist_ok=True)
+            (self.server / "config/update/request").write_text(request)
+        return subprocess.run(["bash", str(self.server / "upgrade.sh"), action],
+                              capture_output=True, text=True, stdin=subprocess.DEVNULL)
+
+    def read(self, name):
+        return (self.server / "config/update" / name).read_text()
+
+    def test_check_then_install_requested_by_panel(self):
+        self.run_script("check")
+        self.assertIn("available=0", self.read("status"))
+        self.commit("2.0", "git rev-parse HEAD > config/update/installed")
+        self.run_script("ask")  # no terminal: must not install anything
+        self.assertIn("available=1", self.read("status"))
+        self.assertIn("release 2.0", self.read("notes"))
+        self.assertEqual((self.server / "VERSION").read_text(), "1.0\n")
+        self.assertEqual(self.run_script("request", "apply").returncode, 0)
+        self.assertEqual((self.server / "VERSION").read_text(), "2.0\n")
+        self.assertEqual(self.read("result"), "ok\n")
+        self.assertIn("available=0", self.read("status"))
+        self.assertFalse((self.server / "config/update/request").exists())
+
+    def test_failed_install_stays_available(self):
+        self.run_script("check")
+        (self.server / "config/update/installed").write_text(
+            subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.server, text=True))
+        self.commit("2.0", "exit 1")
+        self.assertNotEqual(self.run_script("apply").returncode, 0)
+        self.assertEqual(self.read("result"), "failed\n")
+        self.run_script("check")  # pulled but not installed
+        self.assertIn("available=1", self.read("status"))
+
+    def test_local_changes_are_kept(self):
+        self.commit("2.0", "true")
+        (self.server / "VERSION").write_text("mine\n")
+        self.assertNotEqual(self.run_script("apply").returncode, 0)
+        self.assertEqual((self.server / "VERSION").read_text(), "mine\n")
 
 
 class FilesTest(unittest.TestCase):

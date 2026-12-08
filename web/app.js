@@ -162,11 +162,64 @@ function wizardView(data) {
   if (data.has_token) loadZones();
 }
 
+// --- upgrade notice ---------------------------------------------------------
+// The host does the work, so poll until it has answered. An install restarts the panel.
+function watchUpgrade(since) {
+  clearTimeout(timer);
+  timer = setTimeout(async () => {
+    try {
+      const { upgrade } = await api("/api/overview");
+      const done = since === null ? ["ok", "failed"].includes(upgrade.result) : upgrade.checked_at !== since;
+      if (done) await render();
+      else watchUpgrade(since);
+    } catch (error) {
+      if (csrf) watchUpgrade(since);
+    }
+  }, 4000);
+}
+
+function upgradeCards(data, error) {
+  const info = data.upgrade;
+  const choose = (choice) => guard(error, async () => {
+    await api("/api/upgrade", { choice });
+    if (choice === "install") {
+      $("view").replaceChildren(card("title.upgrade", h("p", {}, t("hint.upgrade_running"))));
+      watchUpgrade(null);
+    } else if (choice === "check") {
+      watchUpgrade(info.checked_at);
+    } else {
+      await render();
+    }
+  });
+  const install = () => button("btn.upgrade_install", () => {
+    if (window.confirm(t("confirm.upgrade"))) choose("install");
+  });
+  const name = info.version ? `${info.version} (${info.latest})` : info.latest;
+  const notice = info.show ? card("title.upgrade", h("p", {}, h("strong", {}, name)),
+    h("ul", { class: "muted" }, info.notes.map((line) => h("li", {}, line))),
+    h("div", { class: "row" }, install(),
+      button("btn.upgrade_skip", () => choose("skip"), "ghost"),
+      button("btn.upgrade_later", () => choose("later"), "ghost"))) : null;
+  let state = "hint.upgrade_unknown";
+  if (info.error) state = "hint.upgrade_error";
+  else if (info.result === "failed") state = "hint.upgrade_failed";
+  else if (info.available) state = "cli.upgrade_available";
+  else if (info.checked_at) state = "hint.upgrade_none";
+  const line = [
+    h("p", { class: "muted" }, t(state, { version: name, message: info.error })),
+    h("div", { class: "row" }, button("btn.upgrade_check", () => choose("check"), "ghost"),
+      info.available && !info.show ? install() : null),
+  ];
+  return [notice, line];
+}
+
 // --- management ------------------------------------------------------------
 function dashboardView(data) {
   const error = h("p", { class: "error" });
   const run = (path, body) => guard(error, async () => { await api(path, body); watchJob(); });
   const [overwrite, overwriteLabel] = checkbox("field.overwrite_dns");
+  const upgradeError = h("p", { class: "error" });
+  const [upgradeNotice, upgradeLine] = upgradeCards(data, upgradeError);
 
   const services = data.apps.map((app) => {
     const head = h("div", {}, h("strong", {}, app.name), " ",
@@ -224,6 +277,7 @@ function dashboardView(data) {
   const [panelAccess, panelAccessLabel] = checkbox("field.access", data.panel.access);
 
   $("view").replaceChildren(
+    ...(upgradeNotice ? [upgradeNotice] : []),
     card("title.services", overwriteLabel, error, services),
     card("title.routes", h("p", { class: "muted" }, t("hint.routes")), routes,
       field("field.subdomain", routeSub), field("field.domain", routeZone),
@@ -244,7 +298,8 @@ function dashboardView(data) {
         button("btn.update", () => { if (window.confirm(t("confirm.update"))) run("/api/update", {}); }),
         button("btn.backup", () => { if (window.confirm(t("confirm.backup"))) run("/api/backup", {}); }, "ghost"),
         button("btn.repair", () => run("/api/repair", {}), "ghost")),
-      h("ul", { class: "muted" }, data.backups.map((name) => h("li", {}, `backups/${name}`)))),
+      h("ul", { class: "muted" }, data.backups.map((name) => h("li", {}, `backups/${name}`))),
+      upgradeLine, upgradeError),
   );
 }
 
