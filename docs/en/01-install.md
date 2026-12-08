@@ -60,7 +60,7 @@ The browser warns about the self-signed certificate: choose **Advanced → Proce
 1. Enter the **setup code** (`sudo ./cfp code` shows it again).
 2. **Shared account:** username of 3–32 characters starting with a letter; email; password of 12–64 characters with a lowercase letter, an uppercase letter and a digit. Save it.
 3. **Cloudflare:** paste the token, press **Check token and load domains**, pick the domain.
-4. **Services:** Portainer and Nginx Proxy Manager are always installed. Tick others, adjust subdomains, enable Access if wanted.
+4. **Services:** PostgreSQL (internal), Portainer and Nginx Proxy Manager are always installed. Tick others, adjust subdomains, enable Access if wanted.
 5. **Security:** emails allowed through Access; whether to publish the panel.
 6. Press **Deploy**.
 

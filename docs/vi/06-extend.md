@@ -46,6 +46,7 @@ Sau đó thêm `"app.whoami.desc"` vào mọi file trong `lang/`, rồi tải l�
 | --- | --- |
 | `name`, `order` | Tên hiển thị, thứ tự |
 | `subdomain`, `port` | Tên miền con gợi ý, cổng HTTP trong container |
+| `database` | Đường dẫn file SQLite dịch vụ tự dùng (trong `data/<id>/`). Có khai báo thì cài mới dùng PostgreSQL chung qua `CFP_DB_HOST`, `CFP_DB_NAME` (cũng là tên đăng nhập), `CFP_DB_PASSWORD`, `CFP_DB_URL`, `CFP_DB_TYPE` |
 | `internal` | `true`: chỉ chạy nội bộ, không tên miền (để `subdomain` rỗng, bỏ `port`) |
 | `require_access` | `true`: luôn bật Cloudflare Access |
 | `path` | Phần thêm sau tên miền trong đường dẫn trên thẻ dịch vụ |

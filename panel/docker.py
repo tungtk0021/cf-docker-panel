@@ -36,7 +36,7 @@ def ensure_network():
         run(["network", "create", store.NETWORK])
 
 
-def write_env(app_id, hostname="", app_secret=""):
+def write_env(app_id, hostname="", app_secret="", extra=None):
     """Regenerated from state every time, so a copied folder works at any path."""
     env_dir = store.CONFIG / "env"
     env_dir.mkdir(exist_ok=True)
@@ -47,6 +47,7 @@ def write_env(app_id, hostname="", app_secret=""):
         "CFP_HOSTNAME": hostname or "localhost",
         "CFP_APP_SECRET": app_secret or "unused",
         "TZ": os.environ.get("TZ", "UTC"),
+        **(extra or {}),
     }
     store.write_private(env_dir / f"{app_id}.env", "".join(f"{k}='{v}'\n" for k, v in values.items()))
 

@@ -215,7 +215,7 @@
   "tab.database": "Database",
   "title.databases": "Databases",
   "title.db_new": "Connection details",
-  "hint.db_off": "Switch on the PostgreSQL service in the Services tab first.",
+  "hint.db_off": "PostgreSQL is not ready. Open the Maintenance tab and press Re-apply everything.",
   "hint.databases": "One database and one login per project. That login cannot open any other database.",
   "hint.db_name": "Lowercase letters, digits and _, starting with a letter, 2-31 characters.",
   "hint.db_once": "Copy the connection string now: the password is not stored and will not be shown again.",
@@ -228,10 +228,13 @@
   "confirm.db_reset": "Set a new password for {name}? Applications using the old one will lose the connection.",
   "confirm.db_delete": "I understand: deleting this database destroys all data in it",
   "confirm.install_internal": "Install {app}? It runs internally only, without a domain.",
-  "err.db_off": "PostgreSQL is not installed or is switched off.",
+  "err.db_off": "PostgreSQL is not ready.",
   "err.db_name": "Invalid database name: lowercase letters, digits and _, starting with a letter, 2-31 characters.",
   "err.db_exists": "The name {value} is already taken.",
   "err.db_unknown": "No such database.",
   "cli.db_confirm_delete": "Type the database name again to delete it for good",
-  "cli.cancelled": "Cancelled."
+  "cli.cancelled": "Cancelled.",
+  "hint.storage_postgres": "Data: shared PostgreSQL",
+  "hint.storage_sqlite": "Data: its own SQLite (installed earlier)",
+  "badge.service": "Service's own"
 }

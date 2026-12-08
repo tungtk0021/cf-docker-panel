@@ -1,1 +1,1 @@
-{"name": "n8n", "order": 7, "subdomain": "n8n", "port": 5678, "provision": "n8n", "data_dirs": ["data"], "owner": 1000}
+{"name": "n8n", "order": 7, "subdomain": "n8n", "port": 5678, "provision": "n8n", "database": "data/database.sqlite", "data_dirs": ["data"], "owner": 1000}

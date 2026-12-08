@@ -9,6 +9,11 @@ services:
       N8N_PROXY_HOPS: "1"
       GENERIC_TIMEZONE: ${TZ:-UTC}
       TZ: ${TZ:-UTC}
+      DB_TYPE: ${CFP_DB_TYPE:-sqlite}
+      DB_POSTGRESDB_HOST: ${CFP_DB_HOST:-localhost}
+      DB_POSTGRESDB_DATABASE: ${CFP_DB_NAME:-n8n}
+      DB_POSTGRESDB_USER: ${CFP_DB_NAME:-n8n}
+      DB_POSTGRESDB_PASSWORD: ${CFP_DB_PASSWORD:-}
     security_opt: ["no-new-privileges:true"]
     volumes:
       - ${CFP_DATA:?}/data:/home/node/.n8n

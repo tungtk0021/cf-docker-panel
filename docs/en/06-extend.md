@@ -46,6 +46,7 @@ Add `"app.whoami.desc"` to every file in `lang/` and reload the page.
 | --- | --- |
 | `name`, `order` | Label and position |
 | `subdomain`, `port` | Suggested subdomain, HTTP port inside the container |
+| `database` | Path of the SQLite file the service would use itself (under `data/<id>/`). When set, a new install uses the shared PostgreSQL through `CFP_DB_HOST`, `CFP_DB_NAME` (also the login), `CFP_DB_PASSWORD`, `CFP_DB_URL`, `CFP_DB_TYPE` |
 | `internal` | `true`: internal only, no domain (leave `subdomain` empty, omit `port`) |
 | `require_access` | `true`: Cloudflare Access is always on |
 | `path` | Appended to the domain in the link on the service card |

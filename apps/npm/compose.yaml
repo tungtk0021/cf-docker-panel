@@ -2,6 +2,12 @@ services:
   npm:
     image: jc21/nginx-proxy-manager:2.16.0
     restart: unless-stopped
+    environment:
+      # Empty on an installation that stays on SQLite.
+      DB_POSTGRES_HOST: ${CFP_DB_HOST:-}
+      DB_POSTGRES_USER: ${CFP_DB_NAME:-}
+      DB_POSTGRES_NAME: ${CFP_DB_NAME:-}
+      DB_POSTGRES_PASSWORD: ${CFP_DB_PASSWORD:-}
     security_opt: ["no-new-privileges:true"]
     volumes:
       - ${CFP_DATA:?}/data:/data

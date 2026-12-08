@@ -66,7 +66,7 @@ Trình duyệt cảnh báo chứng chỉ vì chứng chỉ tự ký. Chọn **Ad
 1. Nhập **mã cài đặt** (xem lại bằng `sudo ./cfp code`).
 2. **Tài khoản dùng chung:** tên đăng nhập 3–32 ký tự, bắt đầu bằng chữ; email; mật khẩu 12–64 ký tự có chữ thường, chữ hoa và số. Hãy lưu mật khẩu lại.
 3. **Cloudflare:** dán token, bấm **Kiểm tra token và tải tên miền**, chọn tên miền.
-4. **Dịch vụ:** Portainer và Nginx Proxy Manager luôn được cài. Tick thêm dịch vụ khác, sửa tên miền con, bật Access nếu muốn.
+4. **Dịch vụ:** PostgreSQL (nội bộ), Portainer và Nginx Proxy Manager luôn được cài. Tick thêm dịch vụ khác, sửa tên miền con, bật Access nếu muốn.
 5. **Bảo mật:** email được phép qua Access; có mở trang quản lý qua tunnel hay không.
 6. Bấm **Triển khai** và theo dõi tiến trình.
 

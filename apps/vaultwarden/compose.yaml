@@ -6,6 +6,7 @@ services:
       DOMAIN: https://${CFP_HOSTNAME:?}
       SIGNUPS_ALLOWED: "false"
       ADMIN_TOKEN: ${CFP_APP_SECRET:?}
+      DATABASE_URL: ${CFP_DB_URL:-/data/db.sqlite3}
     security_opt: ["no-new-privileges:true"]
     volumes:
       - ${CFP_DATA:?}/data:/data

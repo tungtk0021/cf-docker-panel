@@ -21,13 +21,40 @@ class InternalServiceTest(test_core.CoreTest.__base__):
         self.assertEqual(self.names(), ["npm.example.test", "portainer.example.test"])
         self.assertNotIn("postgres", str(self.ingress()))
         self.assertEqual(self.fake.access, {})
-        core.set_enabled("postgres", False, quiet)
-        core.set_enabled("postgres", True, quiet)
         core.up(quiet)
         self.assertEqual(len(self.fake.dns), 2)
-        with self.assertRaises(PanelError):
-            core.configure_app("postgres", "pg", False, quiet)
-        core.remove_app("postgres", True, quiet)
+        for refused in (lambda: core.configure_app("postgres", "pg", False, quiet),
+                        lambda: core.set_enabled("postgres", False, quiet),
+                        lambda: core.remove_app("postgres", True, quiet)):
+            with self.assertRaises(PanelError):
+                refused()
+
+    def env(self, app_id):
+        return (store.CONFIG / "env" / f"{app_id}.env").read_text()
+
+    def test_new_installs_use_the_shared_database(self):
+        core.setup(self.payload(), quiet)
+        self.assertEqual(list(store.load()["apps"])[:2], ["postgres", "portainer"])
+        self.assertIn("CFP_DB_NAME='cfp_npm'", self.env("npm"))
+        core.install_app("n8n", None, False, ACCOUNT, quiet)
+        self.assertIn("CFP_DB_TYPE='postgresdb'", self.env("n8n"))
+        first = self.env("n8n")
+        core.up(quiet)
+        self.assertEqual(self.env("n8n"), first)  # same password on every start
+        docker.run.reset_mock()
+        core.remove_app("n8n", True, quiet)
+        self.assertIn('DROP DATABASE IF EXISTS "cfp_n8n"', str(docker.run.call_args_list))
+
+    def test_an_upgrade_adds_postgres_and_leaves_sqlite_services_alone(self):
+        core.setup(self.payload(), quiet)
+        state = store.load()
+        del state["apps"]["postgres"]  # as installed before this version
+        store.save(state)
+        (store.DATA / "npm/.postgres").unlink()
+        (store.DATA / "npm/data/database.sqlite").write_text("old data")
+        core.up(quiet)
+        self.assertTrue(store.load()["apps"]["postgres"]["ready"])
+        self.assertNotIn("CFP_DB", self.env("npm"))
 
     def test_adminer_cannot_leave_access(self):
         core.setup(self.payload(), quiet)
@@ -61,14 +88,14 @@ class DatabaseTest(test_core.CoreTest.__base__):
         self.assertEqual(made["url"], f"postgresql://shop:{made['password']}@cfp-postgres:5432/shop")
 
     def test_bad_names_never_reach_the_server(self):
-        for bad in ("", "a", "Shop", "1x", 'x"; DROP DATABASE y; --', "x'y", "pg_x", "postgres", "x" * 32, None):
+        for bad in ("", "a", "Shop", "1x", 'x"; DROP DATABASE y; --', "x'y", "pg_x", "postgres", "cfp_npm", "x" * 32, None):
             with self.assertRaises(PanelError, msg=bad):
                 databases.add(bad)
         self.run_.assert_not_called()
 
     def test_only_databases_made_here_can_be_changed(self):
-        self.run_.return_value = done("shop|8 MB\n")
-        for name in ("postgres", "other"):
+        self.run_.return_value = done("cfp_npm|9 MB\nshop|8 MB\n")
+        for name in ("postgres", "other", "cfp_npm"):
             for action in (databases.reset, databases.delete):
                 with self.assertRaises(PanelError):
                     action(name)

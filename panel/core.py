@@ -3,6 +3,8 @@
 `account` is {username, email, password}; the password is only ever held in memory.
 `log(key, **params)` reports progress; the keys are translated from lang/*.json.
 """
+import hashlib
+import hmac
 import os
 import re
 import secrets
@@ -11,7 +13,7 @@ import socket
 import tarfile
 import time
 
-from . import docker, provision, store
+from . import databases, docker, provision, store
 from .cloudflare import Cloudflare
 from .store import PanelError
 
@@ -152,12 +154,28 @@ def prepare_dirs(app):
             os.chown(path, app["owner"], app["owner"])
 
 
+def database_env(app, secret):
+    """A service that can use PostgreSQL gets the shared one. An installation that already
+    has its own SQLite file stays on it: nothing is moved, so nothing seems to vanish."""
+    if not app.get("database"):
+        return {}
+    base = store.DATA / app["id"]
+    marker = base / ".postgres"
+    if not marker.exists() and (base / app["database"]).exists():
+        return {}
+    # Derived, so nothing more to store; a reinstall has a new secret and sets it again.
+    password = hmac.new(secret.encode(), b"database", hashlib.sha256).hexdigest()
+    values = databases.ensure(app["id"], password)
+    marker.write_text("This service keeps its data in the shared PostgreSQL.\n")
+    return values
+
+
 def start_app(state, app_id, log, pull=False):
     app = docker.catalog()[app_id]
     item = state["apps"].get(app_id, {})
     hostname = fqdn(item["subdomain"], state["domain"]) if item.get("subdomain") else ""
     prepare_dirs(app)
-    docker.write_env(app_id, hostname, item.get("secret", ""))
+    docker.write_env(app_id, hostname, item.get("secret", ""), database_env(app, item.get("secret", "")))
     # Services built from a git repository have nothing to pull: rebuild them instead.
     slow = {"timeout": 3600} if app.get("build") else {}
     if pull:
@@ -362,6 +380,8 @@ def remove_app(app_id, delete_data, log):
     docker.compose(app_id, "down", "--remove-orphans")
     if delete_data:
         log("log.delete_data", app=app["name"])
+        if (store.DATA / app_id / ".postgres").exists():
+            databases.drop(app_id)
         shutil.rmtree(store.DATA / app_id, ignore_errors=True)
     del state["apps"][app_id]
     store.save(state)
@@ -428,9 +448,17 @@ def up(log, pull=False):
     docker.ensure_network()
     ensure_tunnel(client(), state, log)
     start_app(state, "cloudflared", log, pull)
-    for app_id, item in state["apps"].items():
+    catalog = docker.catalog()  # in "order": the database before the services that use it
+    for app_id, app in catalog.items():
+        item = state["apps"].get(app_id)
+        # A required internal service may have appeared with an upgrade: install it now.
+        if app.get("required") and app.get("internal") and not (item and item.get("ready")):
+            state["apps"].setdefault(app_id, app_entry(app, None, False))
+            deploy_app(state, app_id, {}, log)
+    for app_id in catalog:
+        item = state["apps"].get(app_id)
         # A half-installed service is not published and must not break the whole run.
-        if app_id in docker.catalog() and item.get("ready") and not item.get("disabled"):
+        if item and item.get("ready") and not item.get("disabled"):
             start_app(state, app_id, log, pull)
     sync(state, log)
     log("log.done")
@@ -440,9 +468,10 @@ def backup(log):
     """Consistent snapshot of config/ and data/: services are paused while copying."""
     state = store.load()
     name = f"backup-{time.strftime('%Y%m%d-%H%M%S')}.tar.gz"
-    running = [a for a, s in docker.statuses().items() if s == "running" and a in state["apps"]]
+    statuses = docker.statuses()
+    running = [a for a in docker.catalog() if statuses.get(a) == "running" and a in state["apps"]]
     try:
-        for app_id in running:
+        for app_id in reversed(running):  # the database stops last and starts first
             log("log.stop", app=app_id)
             docker.compose(app_id, "stop")
         log("log.backup", name=name)

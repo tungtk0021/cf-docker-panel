@@ -186,6 +186,7 @@ class CoreTest(unittest.TestCase):
         with self.assertRaises(PanelError):
             custom.add(form, ACCOUNT, quiet)
         docker.run.side_effect = None
+        docker.run.return_value = mock.Mock(returncode=0, stdout="", stderr="")
         self.assertNotIn("router.example.test", self.names())
         compose = json.loads((store.CUSTOM_APPS / "router/compose.yaml").read_text())
         self.assertEqual(compose["services"]["router"]["build"], "https://github.com/example/tool.git#main")

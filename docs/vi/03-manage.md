@@ -17,9 +17,9 @@ Mở trang quản lý và đăng nhập. Phiên tự hết hạn sau 30 phút kh
 | Adminer | `db` | Xem dữ liệu PostgreSQL | đăng nhập bằng tài khoản database |
 
 - **Cài đặt:** gạt nút của dịch vụ chưa cài. Muốn đổi tên miền con hay bật Access trước thì mở **Cấu hình**. Nếu lỗi, gạt lại.
-- **Tắt / bật:** gạt nút. Tắt thì dịch vụ dừng, tên miền và Access bị gỡ khỏi Cloudflare, dữ liệu và cấu hình vẫn giữ; khởi động lại máy hay nâng cấp không tự bật lại. Portainer và NPM không tắt được.
+- **Tắt / bật:** gạt nút. Tắt thì dịch vụ dừng, tên miền và Access bị gỡ khỏi Cloudflare, dữ liệu và cấu hình vẫn giữ; khởi động lại máy hay nâng cấp không tự bật lại. PostgreSQL, Portainer và NPM không tắt được.
 - **Lưu:** (trong **Cấu hình**) đổi tên miền con hoặc bật/tắt Access.
-- **Gỡ:** giữ dữ liệu trong `data/<dịch vụ>/`, trừ khi tick **Xóa luôn dữ liệu**. Portainer và NPM không gỡ được.
+- **Gỡ:** giữ dữ liệu trong `data/<dịch vụ>/`, trừ khi tick **Xóa luôn dữ liệu**. PostgreSQL, Portainer và NPM không gỡ được.
 
 Dịch vụ chỉ được đưa ra Internet sau khi tạo tài khoản thành công. Mật khẩu của dịch vụ đổi ngay trong dịch vụ đó.
 
@@ -33,7 +33,7 @@ Dịch vụ chỉ được đưa ra Internet sau khi tạo tài khoản thành c
 
 PostgreSQL chỉ chạy nội bộ: không có tên miền, không mở cổng ra ngoài.
 
-1. Tab **Dịch vụ**: gạt bật **PostgreSQL**.
+1. PostgreSQL luôn được cài cùng Cloudflare Tunnel, Portainer và NPM.
 2. Tab **Database** (chỉ quản trị): đặt tên, bấm **Tạo database**. Mỗi dự án hay mỗi người một database.
 3. Chép ngay chuỗi kết nối `postgresql://ten:matkhau@cfp-postgres:5432/ten`. Mật khẩu không được lưu; quên thì **Đặt mật khẩu mới**.
 
@@ -43,7 +43,18 @@ PostgreSQL chỉ chạy nội bộ: không có tên miền, không mở cổng r
 - Tài khoản `postgres` thấy mọi database: mật khẩu ở **PostgreSQL → Cấu hình → Hiện**.
 - **Sao lưu** của panel đã gồm database (dịch vụ tạm dừng trong lúc chép). Bản sao vẫn nằm trên máy này: hãy tự chép ra nơi khác.
 - Bộ này dùng PostgreSQL 18. Đừng tự đổi sang bản lớn khác trong `compose.yaml`: dữ liệu sẽ không mở được, phải xuất ra rồi nhập lại.
-- **Gỡ** PostgreSQL mà không tick xóa dữ liệu thì cài lại vẫn còn database.
+
+### Dịch vụ nào dùng database chung
+
+| Dịch vụ | Lưu dữ liệu ở |
+| --- | --- |
+| Nginx Proxy Manager, n8n, Vaultwarden | PostgreSQL (database `cfp_<dịch vụ>`, panel tự tạo và quản lý) |
+| Portainer, Uptime Kuma, Dozzle, File Browser | kho riêng trong `data/<dịch vụ>/` (không hỗ trợ PostgreSQL) |
+| Trang quản lý | file trong `config/` |
+
+- Dịch vụ **cài từ trước** đã có dữ liệu SQLite thì **giữ nguyên SQLite** sau khi nâng cấp: panel không tự chuyển dữ liệu. Thẻ dịch vụ ghi đang dùng loại nào.
+- n8n và Vaultwarden: muốn chuyển sang PostgreSQL thì tự xuất dữ liệu cần giữ, **Gỡ** kèm **Xóa luôn dữ liệu**, rồi cài lại và nhập vào. NPM là dịch vụ bắt buộc nên không gỡ được trên panel.
+- Gỡ một dịch vụ kèm **Xóa luôn dữ liệu** thì database của nó cũng bị xóa.
 
 Trên terminal:
 

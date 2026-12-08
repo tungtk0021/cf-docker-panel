@@ -17,9 +17,9 @@ Sign in to the panel. Sessions expire after 30 idle minutes. One operation runs 
 | Adminer | `db` | Browse PostgreSQL data | sign in with a database login |
 
 - **Install:** flip the switch of a service that is not installed. Open **Configure** first to change its subdomain or Access. Flip again after a failure.
-- **Off / on:** flip the switch. Off stops the service and removes its domain and Access from Cloudflare; data and settings stay, and reboots or upgrades do not turn it back on. Portainer and NPM cannot be turned off.
+- **Off / on:** flip the switch. Off stops the service and removes its domain and Access from Cloudflare; data and settings stay, and reboots or upgrades do not turn it back on. PostgreSQL, Portainer and NPM cannot be turned off.
 - **Save:** (under **Configure**) change the subdomain or Access.
-- **Remove:** keeps `data/<service>/` unless you tick **Also delete its data**. Portainer and NPM cannot be removed.
+- **Remove:** keeps `data/<service>/` unless you tick **Also delete its data**. PostgreSQL, Portainer and NPM cannot be removed.
 
 A service is published only after its account was created. Change service passwords inside each service.
 
@@ -33,7 +33,7 @@ A service is published only after its account was created. Change service passwo
 
 PostgreSQL runs internally only: no domain, no port open to the outside.
 
-1. **Services** tab: switch **PostgreSQL** on.
+1. PostgreSQL is always installed, along with Cloudflare Tunnel, Portainer and NPM.
 2. **Database** tab (admins only): enter a name, press **Create database**. One database per project or person.
 3. Copy the connection string `postgresql://name:password@cfp-postgres:5432/name` at once. The password is not stored; if lost, use **Set a new password**.
 
@@ -43,7 +43,18 @@ PostgreSQL runs internally only: no domain, no port open to the outside.
 - The `postgres` superuser sees every database: its password is under **PostgreSQL → Configure → Show**.
 - The panel's **backup** includes the databases (the service pauses while copying). The copy stays on this server: move it elsewhere yourself.
 - This project uses PostgreSQL 18. Do not change to another major version in `compose.yaml`: the data would not open; dump and restore instead.
-- **Remove** PostgreSQL without deleting its data and a reinstall still has the databases.
+
+### Which services use the shared database
+
+| Service | Keeps its data in |
+| --- | --- |
+| Nginx Proxy Manager, n8n, Vaultwarden | PostgreSQL (database `cfp_<service>`, made and managed by the panel) |
+| Portainer, Uptime Kuma, Dozzle, File Browser | their own store in `data/<service>/` (no PostgreSQL support) |
+| The panel | files in `config/` |
+
+- A service **installed earlier** that already has SQLite data **stays on SQLite** after an upgrade: nothing is moved for you. Its card says which one it uses.
+- n8n and Vaultwarden: to move to PostgreSQL, export what you need, **Remove** with **Also delete its data**, reinstall and import. NPM is required, so the panel cannot remove it.
+- Removing a service with **Also delete its data** deletes its database too.
 
 In the terminal:
 

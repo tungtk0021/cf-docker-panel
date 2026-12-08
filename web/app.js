@@ -343,6 +343,9 @@ function serviceCard(app, data, error, overwrite) {
     node.append(h("a", { class: "url", href: url, target: "_blank", rel: "noreferrer" }, hostname(app.subdomain), " ↗"));
   }
   if (app.manual_account) node.append(h("p", { class: "warn" }, t("hint.manual_account")));
+  if (installed && app.storage) {
+    node.append(h("p", { class: "muted" }, t(app.storage === "postgres" ? "hint.storage_postgres" : "hint.storage_sqlite")));
+  }
   if (!admin) return node;
 
   const more = h("details", { open: openCards.has(app.id) }, h("summary", {}, t("btn.configure")));
@@ -524,8 +527,11 @@ function databaseSection(data) {
       }), "danger");
       remove.disabled = true;
       sure.addEventListener("change", () => { remove.disabled = !sure.checked; });
-      return h("div", {}, h("div", { class: "line" }, h("strong", {}, db.name), h("span", { class: "muted" }, db.size),
-        h("span", { class: "spacer" }), browse(db.name)),
+      const head = h("div", { class: "line" }, h("strong", {}, db.name), h("span", { class: "muted" }, db.size),
+        db.service ? h("span", { class: "badge" }, t("badge.service")) : null,
+        h("span", { class: "spacer" }), db.service ? null : browse(db.name));
+      if (db.service) return h("div", {}, head);  // belongs to a service: managed by the panel
+      return h("div", {}, head,
         h("details", {}, h("summary", {}, t("btn.configure")),
           h("div", { class: "row" }, button("btn.db_reset", () => {
             if (window.confirm(t("confirm.db_reset", { name: db.name }))) send("/api/db/reset", { name: db.name }, show);

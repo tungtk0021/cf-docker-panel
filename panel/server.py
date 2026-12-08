@@ -116,6 +116,8 @@ def overview(session, user):
         if item:
             entry.update(subdomain=item["subdomain"], access=item["access"], ready=item["ready"],
                          enabled=not item.get("disabled"))
+            if app.get("database"):
+                entry["storage"] = "postgres" if (store.DATA / app_id / ".postgres").exists() else "sqlite"
             if admin and app.get("show_secret"):
                 entry["secret"] = item["secret"]
         if app.get("system"):

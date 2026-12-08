@@ -1,1 +1,1 @@
-{"name": "Vaultwarden", "order": 6, "subdomain": "vault", "port": 80, "data_dirs": ["data"], "show_secret": true}
+{"name": "Vaultwarden", "order": 6, "subdomain": "vault", "port": 80, "data_dirs": ["data"], "database": "data/db.sqlite3", "show_secret": true}
