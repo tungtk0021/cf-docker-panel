@@ -44,6 +44,33 @@ const checkbox = (key, checked = false, disabled = false) => {
 const button = (key, onclick, kind = "") => h("button", { type: "button", class: kind, onclick }, t(key));
 const card = (title, ...children) => h("div", { class: "card" }, title ? h("h2", {}, t(title)) : null, ...children);
 
+// Line icons, drawn as DOM nodes so the strict content security policy stays as it is.
+const ICONS = {
+  cloudflared: "M17.5 19H7a5 5 0 1 1 .9-9.9A6 6 0 0 1 19.4 11 4 4 0 0 1 17.5 19Z",
+  portainer: "M12 3 3 7.5v9L12 21l9-4.5v-9L12 3Zm-9 4.5 9 4.5 9-4.5M12 12v9",
+  npm: "M4 7h11m0 0-3-3m3 3-3 3M20 17H9m0 0 3 3m-3-3 3-3",
+  "uptime-kuma": "M3 12h4l3-8 4 16 3-8h4",
+  dozzle: "M4 5h16v14H4V5Zm4 5 3 2-3 2m5 1h4",
+  filebrowser: "M3 6h6l2 2h10v11H3V6Z",
+  vaultwarden: "M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6l-7-3Zm-2 9 1.5 1.5L15 10",
+  n8n: "M5 12a2 2 0 1 0 0 .01M19 6a2 2 0 1 0 0 .01M19 18a2 2 0 1 0 0 .01M7 12h4l6-6m-6 6 6 6",
+  other: "M5 5h14v14H5V5Z",
+};
+
+function icon(name) {
+  const make = (tag) => document.createElementNS("http://www.w3.org/2000/svg", tag);
+  const node = make("svg");
+  node.setAttribute("viewBox", "0 0 24 24");
+  node.setAttribute("class", "icon");
+  node.setAttribute("aria-hidden", "true");
+  const path = make("path");
+  path.setAttribute("d", ICONS[name] || ICONS.other);
+  node.append(path);
+  return node;
+}
+
+const tile = (id) => h("span", { class: `tile tile-${id}` }, icon(id));
+
 async function guard(errorNode, work) {
   errorNode.textContent = "";
   try { await work(); } catch (error) { errorNode.textContent = error.message; }
@@ -79,6 +106,7 @@ function loginView() {
   field(session.first_run ? "field.setup_code" : "field.password", secret,
     session.first_run ? "hint.setup_code" : null),
   h("div", { class: "row" }, h("button", { type: "submit" }, t("btn.login"))), error);
+  $("view").className = "auth";
   $("view").replaceChildren(card(session.first_run ? "title.welcome" : "title.login", form));
 }
 
@@ -110,9 +138,10 @@ function wizardView(data) {
     const [access, accessLabel] = checkbox("field.access", !!app.access);
     return {
       app, use, sub, access,
-      node: h("div", { class: "service" },
-        h("label", { class: "check" }, use, h("strong", {}, app.name),
-          app.required ? h("span", { class: "badge" }, t("badge.required")) : null),
+      node: h("div", { class: "svc" },
+        h("div", { class: "svc-head" }, tile(app.id), h("strong", {}, app.name),
+          app.required ? h("span", { class: "badge" }, t("badge.required")) : null,
+          h("span", { class: "spacer" }), use),
         h("p", { class: "muted" }, t(`app.${app.id}.desc`)),
         app.manual_account ? h("p", { class: "warn" }, t("hint.manual_account")) : null,
         field("field.subdomain", sub), accessLabel),
@@ -146,6 +175,8 @@ function wizardView(data) {
   const upgradeError = h("p", { class: "error" });
   const [upgradeNotice] = upgradeCards(data, upgradeError);
 
+  for (const row of rows) row.use.setAttribute("aria-label", row.app.name);
+  $("view").className = "wizard";
   $("view").replaceChildren(
     upgradeNotice, upgradeError,
     card("title.account", h("p", { class: "muted" }, t("hint.account")),
@@ -159,7 +190,7 @@ function wizardView(data) {
       field("field.api_token", token, data.has_token ? "hint.token_saved" : null),
       h("div", { class: "row" }, button("btn.load_domains", loadZones, "ghost")),
       field("field.domain", zone), zoneError),
-    card("title.services", rows.map((r) => r.node)),
+    card("title.services", h("div", { class: "grid" }, rows.map((r) => r.node))),
     card("title.security", field("field.access_emails", emails, "hint.access"),
       publishLabel, field("field.panel_subdomain", panelSub), panelAccessLabel, overwriteLabel,
       h("div", { class: "row" }, button("btn.deploy", submit)), error),
@@ -238,46 +269,165 @@ function upgradeCards(data, error) {
 }
 
 // --- management ------------------------------------------------------------
+let activeTab = "services";
+const openCards = new Set();
+
+function serviceCard(app, data, error, overwrite) {
+  const installed = app.installed && app.ready;
+  const off = installed && !app.enabled;
+  let state = ["badge.not_installed", ""];
+  if (off) state = ["badge.disabled", ""];
+  else if (app.status === "running") state = ["badge.running", "running"];
+  else if (app.status) state = ["badge.stopped", "bad"];
+  const hostname = (sub) => (sub === "@" ? data.domain : `${sub}.${data.domain}`);
+  const head = h("div", { class: "svc-head" }, tile(app.id),
+    h("div", {}, h("strong", {}, app.name),
+      h("div", { class: `state ${state[1]}` }, h("i", { class: "dot" }), t(state[0]),
+        app.required || app.system ? h("span", { class: "badge" }, t("badge.required")) : null,
+        app.custom ? h("span", { class: "badge" }, t("badge.custom")) : null)),
+    h("span", { class: "spacer" }));
+  const node = h("div", { class: `svc ${installed && !off ? "on" : ""}` },
+    head, h("p", { class: "muted break" }, app.custom ? app.desc : t(`app.${app.id}.desc`)));
+  if (app.system) {
+    // The tunnel carries every domain, so its switch is locked on.
+    head.append(input({ type: "checkbox", role: "switch", checked: true, disabled: true, "aria-label": app.name }));
+    return node;
+  }
+
+  const sub = input({ value: app.installed ? app.subdomain : app.default_subdomain });
+  const [access, accessLabel] = checkbox("field.access", !!app.access);
+  const body = () => ({ id: app.id, subdomain: sub.value, access: access.checked, overwrite_dns: overwrite.checked });
+  const send = (path, payload, undo) => guard(error, async () => {
+    try {
+      await api(path, payload);
+    } catch (failure) {
+      if (undo) undo();
+      throw failure;
+    }
+    watchJob();
+  });
+
+  const power = input({ type: "checkbox", role: "switch", checked: installed && !off, disabled: app.required && installed,
+    "aria-label": app.name });
+  if (!power.disabled) power.dataset.action = "1";
+  power.addEventListener("change", () => {
+    const undo = () => { power.checked = !power.checked; };
+    const question = !installed ? t("confirm.install", { app: app.name, hostname: hostname(sub.value) })
+      : power.checked ? null : t("confirm.disable", { app: app.name });
+    if (question && !window.confirm(question)) return undo();
+    if (!installed) return send("/api/app/install", body(), undo);
+    return send("/api/app/toggle", { id: app.id, enabled: power.checked }, undo);
+  });
+  head.append(power);
+
+  if (installed && !off) {
+    const url = `https://${hostname(app.subdomain)}`;
+    node.append(h("a", { class: "url", href: url, target: "_blank", rel: "noreferrer" }, hostname(app.subdomain), " ↗"));
+  }
+  if (app.manual_account) node.append(h("p", { class: "warn" }, t("hint.manual_account")));
+
+  const more = h("details", { open: openCards.has(app.id) }, h("summary", {}, t("btn.configure")));
+  more.addEventListener("toggle", () => { more.open ? openCards.add(app.id) : openCards.delete(app.id); });
+  if (app.secret) {
+    const secret = h("code", {});
+    more.append(h("p", { class: "muted" }, t(app.custom ? "hint.custom_secret" : `app.${app.id}.secret`), " ",
+      button("btn.show", () => { secret.textContent = app.secret; }, "ghost"), " ", secret));
+  }
+  more.append(field("field.subdomain", sub), accessLabel);
+  const actions = h("div", { class: "row" });
+  if (installed) actions.append(button("btn.save", () => send("/api/app/configure", body())));
+  if (app.installed && !app.required) {
+    const [wipe, wipeLabel] = checkbox("field.delete_data");
+    actions.append(button("btn.remove", () => {
+      if (window.confirm(t(wipe.checked ? "confirm.remove_data" : "confirm.remove", { app: app.name }))) {
+        send("/api/app/remove", { id: app.id, delete_data: wipe.checked });
+      }
+    }, "danger"), wipeLabel);
+  }
+  if (app.custom) {
+    const [wipeAll, wipeAllLabel] = checkbox("field.delete_data");
+    actions.append(button("btn.delete_service", () => {
+      if (window.confirm(t(wipeAll.checked ? "confirm.remove_data" : "confirm.remove", { app: app.name }))) {
+        send("/api/custom/delete", { id: app.id, delete_data: wipeAll.checked });
+      }
+    }, "danger"), wipeAllLabel);
+  }
+  more.append(actions);
+  node.append(more);
+  return node;
+}
+
+function addServiceCard(data, error, overwrite) {
+  const kind = h("select", {}, h("option", { value: "image" }, t("field.kind_image")),
+    h("option", { value: "git" }, t("field.kind_git")));
+  const source = input({ placeholder: "owner/image:1.0" });
+  kind.addEventListener("change", () => {
+    source.placeholder = kind.value === "git" ? "https://github.com/owner/repo" : "owner/image:1.0";
+  });
+  const name = input({ placeholder: "My service" });
+  const id = input({ placeholder: "my-service" });
+  const sub = input({ placeholder: "my-service" });
+  // Suggest the id from the name until the user types one.
+  let typed = false;
+  id.addEventListener("input", () => { typed = !!id.value; });
+  name.addEventListener("input", () => {
+    if (!typed) id.value = name.value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 31);
+  });
+  const port = input({ type: "number", min: 1, max: 65535, placeholder: "3000" });
+  const paths = input({ placeholder: "/app/data" });
+  const env = h("textarea", { rows: 3, spellcheck: false, placeholder: "INITIAL_PASSWORD={{secret}}" });
+  const owner = input({ placeholder: "1000" });
+  const [access, accessLabel] = checkbox("field.access");
+  const submit = button("btn.add_service", () => guard(error, async () => {
+    const subdomain = sub.value || id.value;
+    const hostname = subdomain === "@" ? data.domain : `${subdomain}.${data.domain}`;
+    if (!window.confirm(t("confirm.add_service", { source: source.value, hostname }))) return;
+    await api("/api/custom/add", {
+      kind: kind.value, source: source.value.trim(), name: name.value, id: id.value, subdomain, port: port.value,
+      data_paths: paths.value, env: env.value, owner: owner.value, access: access.checked,
+      overwrite_dns: overwrite.checked,
+    });
+    watchJob();
+  }));
+  const form = h("details", { open: openCards.has("+add") }, h("summary", {}, t("title.add_service")),
+    h("p", { class: "warn" }, t("hint.add_service")),
+    h("div", { class: "fields" },
+      field("field.kind", kind), field("field.source", source), field("field.app_name", name),
+      field("field.app_id", id), field("field.subdomain", sub), field("field.port", port),
+      field("field.data_paths", paths, "hint.custom_data"), field("field.owner", owner)),
+    field("field.env", env, "hint.custom_env"), accessLabel,
+    h("p", { class: "muted" }, t("hint.custom_access")), h("div", { class: "row" }, submit));
+  form.addEventListener("toggle", () => { form.open ? openCards.add("+add") : openCards.delete("+add"); });
+  return h("div", { class: "card add" }, form);
+}
+
+function stat(label, value, kind = "") {
+  return h("div", { class: `stat ${kind}` }, h("div", { class: "stat-value" }, String(value)),
+    h("div", { class: "stat-label" }, t(label)));
+}
+
 function dashboardView(data) {
   const error = h("p", { class: "error" });
   const run = (path, body) => guard(error, async () => { await api(path, body); watchJob(); });
   const [overwrite, overwriteLabel] = checkbox("field.overwrite_dns");
+  const [routeOverwrite, routeOverwriteLabel] = checkbox("field.overwrite_dns");
   const upgradeError = h("p", { class: "error" });
   const [upgradeNotice, upgradeLine] = upgradeCards(data, upgradeError);
 
-  const services = data.apps.map((app) => {
-    const head = h("div", {}, h("strong", {}, app.name), " ",
-      h("span", { class: `badge ${app.status || ""}` }, app.status || t("badge.not_installed")));
-    const node = h("div", { class: "service" }, head, h("p", { class: "muted" }, t(`app.${app.id}.desc`)));
-    if (app.system) return node;
-    const sub = input({ value: app.installed ? app.subdomain : app.default_subdomain });
-    const [access, accessLabel] = checkbox("field.access", !!app.access);
-    const body = () => ({ id: app.id, subdomain: sub.value, access: access.checked, overwrite_dns: overwrite.checked });
-    if (app.installed && app.ready) {
-      const url = `https://${app.subdomain === "@" ? data.domain : `${app.subdomain}.${data.domain}`}`;
-      head.append(" ", h("a", { href: url, target: "_blank", rel: "noreferrer" }, url));
-    }
-    if (app.manual_account) node.append(h("p", { class: "warn" }, t("hint.manual_account")));
-    if (app.secret) {
-      const secret = h("code", {});
-      node.append(h("p", { class: "muted" }, t(`app.${app.id}.secret`), " ",
-        button("btn.show", () => { secret.textContent = app.secret; }, "ghost"), " ", secret));
-    }
-    node.append(field("field.subdomain", sub), accessLabel);
-    const actions = h("div", { class: "row" });
-    if (app.installed && app.ready) actions.append(button("btn.save", () => run("/api/app/configure", body()), "ghost"));
-    else actions.append(button("btn.install", () => run("/api/app/install", body())));
-    if (app.installed && !app.required) {
-      const [wipe, wipeLabel] = checkbox("field.delete_data");
-      actions.append(button("btn.remove", () => {
-        if (window.confirm(t(wipe.checked ? "confirm.remove_data" : "confirm.remove", { app: app.name }))) {
-          run("/api/app/remove", { id: app.id, delete_data: wipe.checked });
-        }
-      }, "danger"), wipeLabel);
-    }
-    node.append(actions);
-    return node;
-  });
+  const real = data.apps.filter((a) => !a.system);
+  const enabled = real.filter((a) => a.installed && a.ready && a.enabled);
+  const running = enabled.filter((a) => a.status === "running").length;
+  const info = data.upgrade;
+  const stats = h("div", { class: "stats" },
+    stat("stat.running", `${running}/${enabled.length}`, running === enabled.length ? "ok" : "bad"),
+    stat("stat.domains", enabled.length + data.routes.length + (data.panel.publish ? 1 : 0)),
+    stat("stat.backups", data.backups.length),
+    stat("stat.version", t(info.available ? "stat.new" : info.checked_at && !info.error ? "stat.latest" : "stat.unknown"),
+      info.available ? "accent" : ""));
+
+  const services = h("section", {}, h("p", { class: "muted" }, t("hint.toggle")), overwriteLabel,
+    h("div", { class: "grid" }, data.apps.map((app) => serviceCard(app, data, error, overwrite))),
+    addServiceCard(data, error, overwrite));
 
   const routeSub = input({ placeholder: "app" });
   const routeZone = h("select", {}, h("option", { value: data.zone_id }, data.domain));
@@ -287,54 +437,70 @@ function dashboardView(data) {
   const service = input({ placeholder: "http://192.168.1.10:8080" });
   const [routeAccess, routeAccessLabel] = checkbox("field.access");
   const [noTls, noTlsLabel] = checkbox("field.no_tls_verify");
-  const routes = data.routes.map((r) => h("div", { class: "service" },
+  const routeRows = data.routes.map((r) => h("div", { class: "line" },
     h("a", { href: `https://${r.hostname}`, target: "_blank", rel: "noreferrer" }, r.hostname),
-    " → ", h("code", {}, r.service), " ", r.access ? h("span", { class: "badge" }, "Access") : null, " ",
+    h("span", { class: "muted" }, "→"), h("code", {}, r.service),
+    r.access ? h("span", { class: "badge" }, "Access") : null, h("span", { class: "spacer" }),
     button("btn.remove", () => {
       if (window.confirm(t("confirm.remove", { app: r.hostname }))) run("/api/route/remove", { id: r.id });
     }, "danger")));
+  const routes = h("section", {}, card("title.routes", h("p", { class: "muted" }, t("hint.routes")), routeRows,
+    field("field.subdomain", routeSub), field("field.domain", routeZone),
+    field("field.service", service, "hint.service"), routeAccessLabel, noTlsLabel, routeOverwriteLabel,
+    h("div", { class: "row" }, button("btn.add_route", () => run("/api/route/add", {
+      subdomain: routeSub.value, zone_id: routeZone.value, service: service.value,
+      access: routeAccess.checked, no_tls_verify: noTls.checked, overwrite_dns: routeOverwrite.checked,
+    })))));
 
   const emails = input({ value: data.access_emails.join(", ") });
   const token = input({ type: "password" });
   const [publish, publishLabel] = checkbox("field.publish_panel", data.panel.publish);
   const panelSub = input({ value: data.panel.subdomain });
   const [panelAccess, panelAccessLabel] = checkbox("field.access", data.panel.access);
+  const security = h("section", {}, card("title.security", field("field.access_emails", emails, "hint.access"),
+    field("field.new_api_token", token, "hint.token_saved"),
+    publishLabel, field("field.panel_subdomain", panelSub), panelAccessLabel,
+    h("div", { class: "row" }, button("btn.save", () => run("/api/settings", {
+      access_emails: emails.value, api_token: token.value,
+      panel: { publish: publish.checked, subdomain: panelSub.value, access: panelAccess.checked },
+    })))));
 
-  $("view").replaceChildren(
-    upgradeNotice,
-    card("title.services", overwriteLabel, error, services),
-    card("title.routes", h("p", { class: "muted" }, t("hint.routes")), routes,
-      field("field.subdomain", routeSub), field("field.domain", routeZone),
-      field("field.service", service, "hint.service"), routeAccessLabel, noTlsLabel,
-      h("div", { class: "row" }, button("btn.add_route", () => run("/api/route/add", {
-        subdomain: routeSub.value, zone_id: routeZone.value, service: service.value,
-        access: routeAccess.checked, no_tls_verify: noTls.checked, overwrite_dns: overwrite.checked,
-      })))),
-    card("title.security", field("field.access_emails", emails, "hint.access"),
-      field("field.new_api_token", token, "hint.token_saved"),
-      publishLabel, field("field.panel_subdomain", panelSub), panelAccessLabel,
-      h("div", { class: "row" }, button("btn.save", () => run("/api/settings", {
-        access_emails: emails.value, api_token: token.value,
-        panel: { publish: publish.checked, subdomain: panelSub.value, access: panelAccess.checked },
-      })))),
-    card("title.maintenance", h("p", { class: "muted" }, t("hint.maintenance")),
-      h("div", { class: "row" },
-        button("btn.update", () => { if (window.confirm(t("confirm.update"))) run("/api/update", {}); }),
-        button("btn.backup", () => { if (window.confirm(t("confirm.backup"))) run("/api/backup", {}); }, "ghost"),
-        button("btn.repair", () => run("/api/repair", {}), "ghost")),
-      h("ul", { class: "muted" }, data.backups.map((name) => h("li", {}, `backups/${name}`))),
-      upgradeLine, upgradeError),
-  );
+  const maintenance = h("section", {}, card("title.maintenance", h("p", { class: "muted" }, t("hint.maintenance")),
+    h("div", { class: "row" },
+      button("btn.update", () => { if (window.confirm(t("confirm.update"))) run("/api/update", {}); }),
+      button("btn.backup", () => { if (window.confirm(t("confirm.backup"))) run("/api/backup", {}); }, "ghost"),
+      button("btn.repair", () => run("/api/repair", {}), "ghost")),
+    h("ul", { class: "muted mono" }, data.backups.map((name) => h("li", {}, `backups/${name}`))),
+    upgradeLine, upgradeError));
+
+  const panels = { services, routes, security, maintenance };
+  const tabs = Object.keys(panels).map((name) => h("button", { type: "button", class: "tab" }, t(`tab.${name}`)));
+  const select = (name) => {
+    activeTab = name;
+    Object.entries(panels).forEach(([key, panel], index) => {
+      panel.hidden = key !== name;
+      tabs[index].setAttribute("aria-selected", String(key === name));
+    });
+  };
+  Object.keys(panels).forEach((name, index) => tabs[index].addEventListener("click", () => select(name)));
+  select(activeTab);
+
+  $("view").className = "dashboard";
+  $("view").replaceChildren(upgradeNotice, stats, h("nav", { class: "tabs" }, tabs), error, ...Object.values(panels));
 }
 
 // --- job progress ----------------------------------------------------------
+let jobNumber = 0, dismissed = 0;
+
 function showJob(job) {
-  $("job").hidden = !job.number;
+  jobNumber = job.number;
+  $("job").hidden = !job.number || (!job.running && job.number === dismissed);
+  $("job").classList.toggle("failed", !!job.error);
   $("job-title").textContent = t(job.running ? "job.running" : job.error ? "job.failed" : "job.done");
   $("job-log").replaceChildren(...job.log.map((line) => h("li", {}, t(line.key, line.params))));
   $("job-log").scrollTop = $("job-log").scrollHeight;
   $("job-error").textContent = job.error ? t(job.error.key, job.error.params) : "";
-  document.querySelectorAll("#view button").forEach((b) => { b.disabled = job.running; });
+  document.querySelectorAll("#view button:not(.tab), #view [data-action]").forEach((b) => { b.disabled = job.running; });
 }
 
 function watchJob() {
@@ -352,7 +518,6 @@ function watchJob() {
     }
   }, 1200);
   $("job").hidden = false;
-  $("job").scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
 async function render() {
@@ -384,12 +549,23 @@ async function boot() {
 }
 
 (async () => {
+  const theme = (name) => { document.documentElement.dataset.theme = name; };
+  theme(localStorage.getItem("theme") || "dark");
+  $("theme").addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+    localStorage.setItem("theme", next);
+    theme(next);
+  });
   const languages = await api("/api/languages");
   $("language").replaceChildren(...Object.entries(languages).map(([code, name]) => h("option", { value: code }, name)));
   $("language").addEventListener("change", async (event) => {
     localStorage.setItem("lang", event.target.value);
     if (csrf) await api("/api/lang", { lang: event.target.value }).catch(() => {});
     await boot();
+  });
+  $("job-close").addEventListener("click", () => {
+    dismissed = jobNumber;
+    $("job").hidden = true;
   });
   $("logout").addEventListener("click", async () => {
     await api("/api/logout", {}).catch(() => {});

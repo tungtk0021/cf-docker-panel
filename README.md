@@ -71,6 +71,7 @@ Chi tiết / Details: [Tiếng Việt](docs/vi/02-cloudflare.md) · [English](do
 | `sudo ./cfp up` | Áp dụng lại cấu hình đã lưu |
 | `sudo ./cfp backup` | Sao lưu `config/` và `data/` vào `backups/` |
 | `sudo ./cfp update` | Sao lưu rồi cập nhật dịch vụ |
+| `sudo ./cfp disable <dịch-vụ>` / `enable` | Tắt hoặc bật một dịch vụ (giữ dữ liệu) |
 | `sudo ./cfp upgrade` | Kiểm tra bản mới của bộ này: cài, bỏ qua hoặc xem lại sau |
 | `sudo ./cfp reset-password` | Đổi mật khẩu trang quản lý |
 | `sudo ./cfp uninstall` | Gỡ bộ này (giữ dữ liệu, trừ khi bạn chọn xóa) |

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Terminal commands: sudo ./cfp status | setup | up | backup | update | upgrade | uninstall | reset-password | code
+# Terminal commands: sudo ./cfp status | setup | up | backup | update | enable <id> | disable <id> | upgrade | uninstall | reset-password | code
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 # upgrade needs git and the host's SSH key, so it runs outside the container.

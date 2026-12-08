@@ -15,6 +15,7 @@ APPS_DIR = ROOT / "apps"
 WEB_DIR = ROOT / "web"
 LANG_DIR = ROOT / "lang"
 CONFIG = ROOT / "config"
+CUSTOM_APPS = CONFIG / "apps"  # services added from the panel
 SECRETS = CONFIG / "secrets"
 DATA = ROOT / "data"
 BACKUPS = ROOT / "backups"

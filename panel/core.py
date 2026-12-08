@@ -74,7 +74,7 @@ def all_hostnames(state):
         wanted[host] = {"zone_id": zone, "service": service, "access": access, "no_tls_verify": no_tls}
 
     for app_id, item in state["apps"].items():
-        if item.get("ready") and app_id in apps:
+        if item.get("ready") and not item.get("disabled") and app_id in apps:
             add(fqdn(item["subdomain"], state["domain"]), state["zone_id"],
                 f"http://{app_id}:{apps[app_id]['port']}", item.get("access", False))
     for route in state["routes"]:
@@ -157,13 +157,15 @@ def start_app(state, app_id, log, pull=False):
     hostname = fqdn(item["subdomain"], state["domain"]) if item.get("subdomain") else ""
     prepare_dirs(app)
     docker.write_env(app_id, hostname, item.get("secret", ""))
+    # Services built from a git repository have nothing to pull: rebuild them instead.
+    slow = {"timeout": 3600} if app.get("build") else {}
     if pull:
         log("log.pull", app=app["name"])
-        docker.compose(app_id, "pull", "-q")
+        docker.compose(app_id, *(("build", "--pull") if app.get("build") else ("pull", "-q")), **slow)
     log("log.start", app=app["name"])
     # The tunnel token is a mounted file: recreate so a replaced file is picked up.
     extra = ["--force-recreate"] if app_id == "cloudflared" else []
-    docker.compose(app_id, "up", "-d", "--remove-orphans", *extra)  # pulls missing images
+    docker.compose(app_id, "up", "-d", "--remove-orphans", *extra, **slow)  # pulls or builds if missing
 
 
 def deploy_app(state, app_id, account, log):
@@ -302,8 +304,37 @@ def configure_app(app_id, subdomain, access, log, overwrite=False):
     if not overwrite:
         check_conflicts(client(), state, [(host, state["zone_id"])])
     store.save(state)
-    start_app(state, app_id, log)
+    if not item.get("disabled"):
+        start_app(state, app_id, log)
     sync(state, log, overwrite)
+    log("log.done")
+
+
+def set_enabled(app_id, enabled, log):
+    """Switch an installed service off (stopped and unpublished, data kept) or on again."""
+    state = require_setup()
+    app = docker.catalog().get(app_id)
+    item = state["apps"].get(app_id)
+    if app and app.get("system"):  # turning the tunnel off would cut every domain
+        raise PanelError("err.required_app")
+    if not app or not item or not item.get("ready"):
+        raise PanelError("err.unknown_app")
+    if app.get("required") and not enabled:
+        raise PanelError("err.required_app")
+    item["disabled"] = not enabled
+    all_hostnames(state)  # the name may have been given to something else meanwhile
+    if enabled:
+        host = fqdn(item["subdomain"], state["domain"])
+        check_conflicts(client(), state, [(host, state["zone_id"])])
+    store.save(state)
+    if enabled:
+        start_app(state, app_id, log)
+        sync(state, log)
+    else:
+        sync(state, log)  # unpublish before stopping
+        log("log.stop", app=app["name"])
+        docker.write_env(app_id, "", item["secret"])
+        docker.compose(app_id, "stop")
     log("log.done")
 
 
@@ -388,8 +419,9 @@ def up(log, pull=False):
     docker.ensure_network()
     ensure_tunnel(client(), state, log)
     start_app(state, "cloudflared", log, pull)
-    for app_id in state["apps"]:
-        if app_id in docker.catalog():
+    for app_id, item in state["apps"].items():
+        # A half-installed service is not published and must not break the whole run.
+        if app_id in docker.catalog() and item.get("ready") and not item.get("disabled"):
             start_app(state, app_id, log, pull)
     sync(state, log)
     log("log.done")

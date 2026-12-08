@@ -8,13 +8,16 @@
 </head>
 <body>
   <header>
-    <strong>CF Docker Panel</strong>
+    <span class="logo" aria-hidden="true"></span>
+    <strong class="brand">CF Docker Panel</strong>
     <span class="spacer"></span>
+    <button id="theme" type="button" class="ghost" aria-label="Light / dark">◐</button>
     <select id="language" aria-label="Language"></select>
     <button id="logout" class="ghost" hidden></button>
   </header>
   <main id="view"></main>
   <section id="job" class="card" hidden>
+    <button id="job-close" type="button" class="ghost" aria-label="Close">×</button>
     <h3 id="job-title"></h3>
     <ul id="job-log"></ul>
     <p id="job-error" class="error"></p>

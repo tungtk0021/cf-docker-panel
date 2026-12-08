@@ -104,7 +104,8 @@ def wizard():
 
 
 def yes_install(app_id, name):
-    print(f"\n{name}: {t(f'app.{app_id}.desc')}")
+    desc = docker.catalog()[app_id].get("desc") or t(f"app.{app_id}.desc")
+    print(f"\n{name}: {desc}")
     return yes("cli.install_question")
 
 
@@ -119,12 +120,21 @@ def status():
     print(t("cli.setup_done") if state["setup_done"] else t("cli.setup_pending"))
     for app_id, item in state["apps"].items():
         host = core.fqdn(item["subdomain"], state["domain"])
-        print(f"  {app_id:14} {statuses.get(app_id, '-'):10} https://{host}")
+        if item.get("disabled"):
+            print(f"  {app_id:14} {t('badge.disabled')}")
+        else:
+            print(f"  {app_id:14} {statuses.get(app_id, '-'):10} https://{host}")
     for route in state["routes"]:
         print(f"  {'route':14} {'':10} https://{route['hostname']} -> {route['service']}")
     notice = upgrade.info()
     if notice["show"]:
         print(t("cli.upgrade_available", version=notice["version"] or notice["latest"]))
+
+
+def toggle(enabled):
+    if len(sys.argv) < 3:
+        sys.exit("cfp enable|disable <service>")
+    core.set_enabled(sys.argv[2], enabled, log)
 
 
 def reset_password():
@@ -144,6 +154,8 @@ COMMANDS = {
     "up": lambda: core.up(log),
     "backup": lambda: core.backup(log),
     "update": lambda: core.update(log),
+    "enable": lambda: toggle(True),
+    "disable": lambda: toggle(False),
     "remove-cloudflare": lambda: core.remove_cloudflare(log),
     "reset-password": reset_password,
     "code": lambda: print(store.setup_code() if not store.load()["admin"] else "-"),

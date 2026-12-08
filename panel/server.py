@@ -11,7 +11,7 @@ from http import HTTPStatus
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import auth, core, docker, store, upgrade
+from . import auth, core, custom, docker, store, upgrade
 from .cloudflare import Cloudflare
 from .store import PanelError
 
@@ -80,9 +80,11 @@ def overview(session):
         entry = {"id": app_id, "name": app["name"], "system": app.get("system", False),
                  "required": app.get("required", False), "default_subdomain": app.get("subdomain", ""),
                  "auto_account": bool(app.get("provision")), "manual_account": app.get("manual_account", False),
+                 "custom": app["custom"], "desc": app.get("desc", ""),
                  "status": statuses.get(app_id), "installed": bool(item)}
         if item:
-            entry.update(subdomain=item["subdomain"], access=item["access"], ready=item["ready"])
+            entry.update(subdomain=item["subdomain"], access=item["access"], ready=item["ready"],
+                         enabled=not item.get("disabled"))
             if app.get("show_secret"):
                 entry["secret"] = item["secret"]
         if app.get("system"):
@@ -259,6 +261,12 @@ class Handler(BaseHTTPRequestHandler):
             JOB.start(lambda log: core.configure_app(
                 data.get("id"), data.get("subdomain"), data.get("access"), log,
                 bool(data.get("overwrite_dns"))))
+        elif path == "/api/app/toggle":
+            JOB.start(lambda log: core.set_enabled(data.get("id"), bool(data.get("enabled")), log))
+        elif path == "/api/custom/add":
+            JOB.start(lambda log: custom.add(data, account, log))
+        elif path == "/api/custom/delete":
+            JOB.start(lambda log: custom.delete(data.get("id"), bool(data.get("delete_data")), log))
         elif path == "/api/app/remove":
             JOB.start(lambda log: core.remove_app(data.get("id"), bool(data.get("delete_data")), log))
         elif path == "/api/route/add":

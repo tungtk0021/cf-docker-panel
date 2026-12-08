@@ -18,7 +18,7 @@ for name in ("apps", "lang", "web"):
     shutil.copytree(REPO / name, TMP / name)
 
 import fake_cloudflare  # noqa: E402
-from panel import auth, cloudflare, core, docker, provision, store, upgrade  # noqa: E402
+from panel import auth, cloudflare, core, custom, docker, provision, store, upgrade  # noqa: E402
 from panel.store import PanelError  # noqa: E402
 
 ACCOUNT = {"username": "boss", "email": "boss@example.test", "password": "Sup3r-secret-pass"}
@@ -120,6 +120,75 @@ class CoreTest(unittest.TestCase):
         core.up(quiet)
         self.assertIn("status.example.test", self.names())
         self.assertEqual(len(self.fake.access), 1)
+
+    def test_disable_unpublishes_and_enable_restores(self):
+        core.setup(self.payload(), quiet)
+        core.install_app("uptime-kuma", "status", True, ACCOUNT, quiet)
+        core.set_enabled("uptime-kuma", False, quiet)
+        self.assertNotIn("status.example.test", self.names())
+        self.assertEqual(self.fake.access, {})
+        docker.run.reset_mock()
+        core.up(quiet)  # a reboot or upgrade must not bring it back
+        self.assertNotIn("status.example.test", self.names())
+        self.assertFalse(any("uptime-kuma/compose.yaml" in str(c) for c in docker.run.call_args_list))
+        core.configure_app("uptime-kuma", "monitor", True, quiet)
+        self.assertNotIn("monitor.example.test", self.names())
+        core.set_enabled("uptime-kuma", True, quiet)
+        self.assertIn("monitor.example.test", self.names())
+        self.assertEqual(len(self.fake.access), 1)
+        for app_id, enabled in (("npm", False), ("n8n", True)):  # required / not installed
+            with self.assertRaises(PanelError):
+                core.set_enabled(app_id, enabled, quiet)
+
+    def form(self, **extra):
+        return {"id": "router", "name": "Router", "kind": "image", "source": "example/router:1.0", "port": "20128",
+                "data_paths": "/app/data", "env": "INITIAL_PASSWORD={{secret}}\nNOTE=a$b ${HOME}", **extra}
+
+    def test_custom_service_lifecycle(self):
+        core.setup(self.payload(), quiet)
+        custom.add(self.form(), ACCOUNT, quiet)
+        self.assertIn("router.example.test", self.names())
+        service = json.loads((store.CUSTOM_APPS / "router/compose.yaml").read_text())["services"]["router"]
+        self.assertEqual(service["volumes"], ["${CFP_DATA:?}/data:/app/data"])
+        self.assertEqual(service["environment"],
+                         {"INITIAL_PASSWORD": "${CFP_APP_SECRET:?}", "NOTE": "a$$b $${HOME}"})
+        self.assertNotIn("ports", service)
+        self.assertTrue(docker.catalog()["router"]["show_secret"])
+        self.assertEqual(docker.app_dir("router"), store.CUSTOM_APPS / "router")
+        core.set_enabled("router", False, quiet)
+        self.assertNotIn("router.example.test", self.names())
+        custom.delete("router", True, quiet)
+        self.assertNotIn("router", docker.catalog())
+        with self.assertRaises(PanelError):
+            custom.delete("npm", True, quiet)
+
+    def test_custom_service_from_git_and_failed_install(self):
+        core.setup(self.payload(), quiet)
+        docker.run.return_value = mock.Mock(returncode=1, stdout="", stderr="build failed")
+        docker.run.side_effect = lambda args, **kw: (_ for _ in ()).throw(PanelError("err.docker", message="x"))
+        form = self.form(kind="git", source="https://github.com/example/tool#main", env="")
+        with self.assertRaises(PanelError):
+            custom.add(form, ACCOUNT, quiet)
+        docker.run.side_effect = None
+        self.assertNotIn("router.example.test", self.names())
+        compose = json.loads((store.CUSTOM_APPS / "router/compose.yaml").read_text())
+        self.assertEqual(compose["services"]["router"]["build"], "https://github.com/example/tool.git#main")
+        docker.run.reset_mock()
+        core.up(quiet)  # the broken one is skipped
+        self.assertFalse(any("router/compose.yaml" in str(c) for c in docker.run.call_args_list))
+        custom.delete("router", False, quiet)
+
+    def test_custom_service_rejects_bad_input(self):
+        core.setup(self.payload(), quiet)
+        for bad in ({"id": "npm"}, {"id": "../x"}, {"id": "cloudflared"}, {"source": "x y"}, {"port": "0"},
+                    {"data_paths": "/a/../b"}, {"data_paths": "/var/run/docker.sock:/x"}, {"env": "oops"},
+                    {"kind": "git", "source": "file:///etc"}):
+            with self.assertRaises(PanelError, msg=bad):
+                custom.add(self.form(**bad), ACCOUNT, quiet)
+        self.assertFalse(store.CUSTOM_APPS.exists())
+        with self.assertRaises(PanelError) as caught:
+            core.set_enabled("cloudflared", False, quiet)
+        self.assertEqual(caught.exception.key, "err.required_app")
 
     def test_rename_app_moves_dns(self):
         core.setup(self.payload(), quiet)
@@ -289,9 +358,9 @@ class FilesTest(unittest.TestCase):
             self.assertEqual(set(text), set(data["en"]), code)
         used = set()
         for path in [*(REPO / "panel").glob("*.py"), REPO / "web" / "app.js"]:
-            used |= set(re.findall(r'"((?:err|log|field|btn|title|hint|confirm|cli|job|badge|perm|link)\.[a-z_0-9]+)"',
+            used |= set(re.findall(r'"((?:err|log|field|btn|title|hint|confirm|cli|job|badge|perm|link|tab|stat)\.[a-z_0-9]+)"',
                                    path.read_text()))
-        for app in docker.catalog():
+        for app in (a for a, meta in docker.catalog().items() if not meta["custom"]):
             used.add(f"app.{app}.desc")
         self.assertEqual(used - set(data["en"]), set())
 

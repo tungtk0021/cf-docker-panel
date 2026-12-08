@@ -1,6 +1,21 @@
 # Mở rộng
 
-## Thêm dịch vụ
+## Thêm dịch vụ từ trang quản lý
+
+Tab **Dịch vụ** → **Thêm dịch vụ**. Chọn nguồn:
+
+- **Image Docker**, ví dụ `owner/image:1.0` (nên ghi rõ phiên bản).
+- **Repo git** `https://…` có `Dockerfile` ở gốc (thêm `#nhánh` hoặc `#nhánh:thư-mục` nếu cần). Repo phải công khai.
+
+Điền cổng web trong container, thư mục dữ liệu và biến môi trường (`{{secret}}` = mật khẩu ngẫu nhiên, `{{hostname}}` = tên miền). Dịch vụ mới có thẻ và nút gạt như dịch vụ có sẵn.
+
+- Định nghĩa nằm trong `config/apps/<id>/`: có trong bản sao lưu, không cản việc nâng cấp.
+- File compose do trang quản lý tạo: không mở cổng máy chủ, không đặc quyền, chỉ gắn thư mục trong `data/<id>/`. Compose trong repo nguồn không được dùng, nên dịch vụ cần cơ sở dữ liệu riêng thì làm theo cách thủ công bên dưới.
+- Cập nhật dịch vụ: image được tải lại theo đúng tên đã ghi; repo git được build lại.
+- Cài lỗi thì thẻ vẫn còn: mở **Cấu hình** để **Xóa khỏi danh sách** rồi thêm lại.
+- **Mã từ nguồn đó chạy trên máy chủ của bạn.** Chỉ thêm thứ bạn tin tưởng.
+
+## Thêm dịch vụ thủ công (đưa vào mã nguồn)
 
 Tạo thư mục `apps/<id>/` (chữ thường, số, dấu `-`) gồm hai file. Không cần sửa mã.
 

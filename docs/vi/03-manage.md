@@ -14,8 +14,9 @@ Mở trang quản lý và đăng nhập. Phiên tự hết hạn sau 30 phút kh
 | Vaultwarden | `vault` | Quản lý mật khẩu | mời qua `/admin` |
 | n8n | `n8n` | Tự động hóa | tự tạo |
 
-- **Cài đặt:** sửa tên miền con, bấm **Cài đặt**. Nếu lỗi, bấm lại.
-- **Lưu:** đổi tên miền con hoặc bật/tắt Access.
+- **Cài đặt:** gạt nút của dịch vụ chưa cài. Muốn đổi tên miền con hay bật Access trước thì mở **Cấu hình**. Nếu lỗi, gạt lại.
+- **Tắt / bật:** gạt nút. Tắt thì dịch vụ dừng, tên miền và Access bị gỡ khỏi Cloudflare, dữ liệu và cấu hình vẫn giữ; khởi động lại máy hay nâng cấp không tự bật lại. Portainer và NPM không tắt được.
+- **Lưu:** (trong **Cấu hình**) đổi tên miền con hoặc bật/tắt Access.
 - **Gỡ:** giữ dữ liệu trong `data/<dịch vụ>/`, trừ khi tick **Xóa luôn dữ liệu**. Portainer và NPM không gỡ được.
 
 Dịch vụ chỉ được đưa ra Internet sau khi tạo tài khoản thành công. Mật khẩu của dịch vụ đổi ngay trong dịch vụ đó.
@@ -70,6 +71,7 @@ sudo ./cfp reset-password
 | `sudo ./cfp setup` | Cài lần đầu trên terminal |
 | `sudo ./cfp up` | Áp dụng lại cấu hình đã lưu |
 | `sudo ./cfp backup` | Sao lưu |
+| `sudo ./cfp disable <dịch-vụ>` / `enable` | Tắt hoặc bật một dịch vụ |
 | `sudo ./cfp update` | Sao lưu rồi cập nhật dịch vụ |
 | `sudo ./cfp upgrade` | Kiểm tra và nâng cấp bộ này |
 | `sudo ./cfp code` | Xem mã cài đặt |

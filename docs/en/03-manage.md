@@ -14,8 +14,9 @@ Sign in to the panel. Sessions expire after 30 idle minutes. One operation runs 
 | Vaultwarden | `vault` | Password manager | invite via `/admin` |
 | n8n | `n8n` | Automation | automatic |
 
-- **Install:** adjust the subdomain and press **Install**. Press again after a failure.
-- **Save:** change the subdomain or Access.
+- **Install:** flip the switch of a service that is not installed. Open **Configure** first to change its subdomain or Access. Flip again after a failure.
+- **Off / on:** flip the switch. Off stops the service and removes its domain and Access from Cloudflare; data and settings stay, and reboots or upgrades do not turn it back on. Portainer and NPM cannot be turned off.
+- **Save:** (under **Configure**) change the subdomain or Access.
 - **Remove:** keeps `data/<service>/` unless you tick **Also delete its data**. Portainer and NPM cannot be removed.
 
 A service is published only after its account was created. Change service passwords inside each service.
@@ -65,6 +66,7 @@ sudo ./cfp reset-password
 | `sudo ./cfp setup` | First setup in the terminal |
 | `sudo ./cfp up` | Re-apply the saved configuration |
 | `sudo ./cfp backup` | Back up |
+| `sudo ./cfp disable <service>` / `enable` | Turn a service off or on |
 | `sudo ./cfp update` | Back up, then update services |
 | `sudo ./cfp upgrade` | Check for and install a new version of this project |
 | `sudo ./cfp code` | Show the setup code |

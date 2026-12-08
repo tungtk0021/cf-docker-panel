@@ -61,8 +61,9 @@ main() {
   command -v systemctl >/dev/null && systemctl daemon-reload >/dev/null 2>&1 || true
 
   say "Container"
-  for name in panel apps/*/; do
-    name="${name#apps/}"; name="${name%/}"
+  for name in panel apps/*/ config/apps/*/; do
+    name="${name%/}"; name="${name##*/}"
+    [[ "$name" != "*" ]] || continue
     ids="$(docker ps -aq --filter "label=com.docker.compose.project=$prefix-$name")"
     [[ -z "$ids" ]] || docker rm -f $ids >/dev/null
   done

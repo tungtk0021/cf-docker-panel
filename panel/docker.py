@@ -10,10 +10,13 @@ from .store import PanelError
 def catalog():
     """Every folder in apps/ with an app.json is a service. No code change needed to add one."""
     apps = {}
-    for meta_file in store.APPS_DIR.glob("*/app.json"):
-        meta = json.loads(meta_file.read_text())
-        meta["id"] = meta_file.parent.name
-        apps[meta["id"]] = meta
+    for folder, custom in ((store.APPS_DIR, False), (store.CUSTOM_APPS, True)):
+        for meta_file in folder.glob("*/app.json"):
+            if meta_file.parent.name in apps:
+                continue  # a built-in service wins over a user one with the same name
+            meta = json.loads(meta_file.read_text())
+            meta.update(id=meta_file.parent.name, custom=custom)
+            apps[meta["id"]] = meta
     return dict(sorted(apps.items(), key=lambda item: (item[1].get("order", 99), item[0])))
 
 
@@ -52,11 +55,16 @@ def project(app_id):
     return f"{store.PREFIX}-{app_id}"
 
 
+def app_dir(app_id):
+    built_in = store.APPS_DIR / app_id
+    return built_in if (built_in / "compose.yaml").exists() else store.CUSTOM_APPS / app_id
+
+
 def compose(app_id, *args, **kwargs):
     return run(
         ["compose", "-p", project(app_id),
          "--env-file", str(store.CONFIG / "env" / f"{app_id}.env"),
-         "-f", str(store.APPS_DIR / app_id / "compose.yaml"), *args],
+         "-f", str(app_dir(app_id) / "compose.yaml"), *args],
         **kwargs,
     )
 

@@ -1,6 +1,21 @@
 # Extending
 
-## Add a service
+## Add a service from the panel
+
+**Services** tab → **Add a service**. Pick the source:
+
+- **Docker image**, for example `owner/image:1.0` (pin a version).
+- **Git repository** `https://…` with a `Dockerfile` at its root (add `#branch` or `#branch:folder` if needed). It must be public.
+
+Give the web port inside the container, the data folders and environment variables (`{{secret}}` = random password, `{{hostname}}` = its domain). The new service gets a card and a switch like the built-in ones.
+
+- The definition lives in `config/apps/<id>/`: it is part of backups and does not block upgrades.
+- The compose file is generated: no host ports, no privileges, volumes only under `data/<id>/`. The source repository's compose file is not used, so a service needing its own database has to be added by hand (below).
+- Updating services pulls the image tag you gave, or rebuilds the git repository.
+- A failed install keeps the card: open **Configure**, **Delete from the list**, add it again.
+- **That code runs on your server.** Add only what you trust.
+
+## Add a service by hand (part of the source)
 
 Create `apps/<id>/` (lowercase, digits, `-`) with two files. No code changes.
 
