@@ -63,6 +63,31 @@ ssh -o ProxyCommand="cloudflared access ssh --hostname ssh.example.com" user@ssh
 sudo ./cfp reset-password
 ```
 
+## Người dùng và phân quyền
+
+Tab **Người dùng** (chỉ quản trị thấy) để thêm, đổi vai trò, khóa (gạt công tắc), đặt lại mật khẩu và xóa (phải tick xác nhận). Tài khoản tạo lúc cài đặt là quản trị đầu tiên.
+
+| Vai trò | Được làm |
+| --- | --- |
+| Quản trị | Mọi việc |
+| Vận hành | Bật/tắt dịch vụ đã cài, sao lưu, cập nhật image, sửa chữa, kiểm tra bản mới |
+| Chỉ xem | Xem trạng thái và đường dẫn dịch vụ |
+
+- Ai cũng tự đổi được mật khẩu của mình.
+- Khóa, xóa, đổi vai trò hay đặt lại mật khẩu có hiệu lực ngay, kể cả với người đang đăng nhập.
+- Luôn phải còn một quản trị đang hoạt động; không ai tự khóa hay tự xóa mình trên web.
+- Tài khoản này chỉ của trang quản lý. Dịch vụ được cài mang tài khoản của quản trị bấm cài; khóa hay xóa người dùng ở đây **không** đổi tài khoản trong các dịch vụ.
+
+Trên terminal (cũng dùng khi bị khóa ngoài):
+
+```bash
+sudo ./cfp user list
+sudo ./cfp user add lan lan@example.com operator
+sudo ./cfp user disable lan
+sudo ./cfp user role lan viewer
+sudo ./cfp reset-password lan
+```
+
 ## Lệnh terminal
 
 | Lệnh | Tác dụng |

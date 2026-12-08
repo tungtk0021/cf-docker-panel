@@ -74,6 +74,7 @@ Chi tiết / Details: [Tiếng Việt](docs/vi/02-cloudflare.md) · [English](do
 | `sudo ./cfp disable <dịch-vụ>` / `enable` | Tắt hoặc bật một dịch vụ (giữ dữ liệu) |
 | `sudo ./cfp upgrade` | Kiểm tra bản mới: tải về, rồi hỏi có cài không; hoặc bỏ qua, xem lại sau |
 | `sudo ./cfp reset-password` | Đổi mật khẩu trang quản lý |
+| `sudo ./cfp user list` | Quản lý người dùng và vai trò (cũng có trên web) |
 | `sudo ./cfp uninstall` | Tick chọn gỡ từng dịch vụ hoặc toàn bộ, rồi tick xác nhận |
 
 ## Chuyển máy / Move to another server

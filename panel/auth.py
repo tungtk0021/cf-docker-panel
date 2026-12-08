@@ -58,10 +58,11 @@ class Sessions:
         with self.lock:
             self.failures.append((time.time(), peer))
 
-    def create(self, username, password=""):
+    def create(self, username, password="", stamp=""):
+        """`stamp` is the password hash at sign-in: once it changes, the session is void."""
         sid = secrets.token_urlsafe(32)
         with self.lock:
-            self.items[sid] = {"username": username, "password": password,
+            self.items[sid] = {"username": username, "password": password, "stamp": stamp,
                                "csrf": secrets.token_urlsafe(24), "seen": time.time()}
         return sid
 

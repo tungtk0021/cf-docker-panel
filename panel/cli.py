@@ -3,7 +3,7 @@ import getpass
 import json
 import sys
 
-from . import auth, core, docker, store, upgrade
+from . import auth, core, docker, store, upgrade, users
 from .cloudflare import Cloudflare
 from .store import PanelError
 
@@ -59,9 +59,10 @@ def wizard():
 
     payload = {}
     if state["admin"]:
-        payload.update(username=state["admin"]["username"], email=state["admin"]["email"])
+        owner = users.get(state["admin"]["username"]) or dict(state["admin"])
+        payload.update(username=owner["username"], email=owner["email"])
         payload["password"] = getpass.getpass(t("field.password") + ": ")
-        if not auth.verify_password(payload["password"], state["admin"]["hash"]):
+        if not auth.verify_password(payload["password"], owner["hash"]):
             raise PanelError("err.bad_login")
     else:
         payload["username"] = ask("field.username", "admin_user")
@@ -153,14 +154,39 @@ def remove():
 
 
 def reset_password():
-    """Changes the panel password only; services keep their own."""
+    """Changes a panel password only (default: the account made at setup); services keep their own."""
     state = store.load()
     if not state["admin"]:
         raise PanelError("err.not_setup")
-    account = dict(state["admin"], password=new_password())
-    core.check_account(account)
-    auth.set_admin(account)
+    name = sys.argv[2] if len(sys.argv) > 2 else state["admin"]["username"]
+    if not users.get(name):
+        raise PanelError("err.user_unknown")
+    users.change(name, password=new_password())
     log("log.done")
+
+
+USER_USAGE = ("cfp user list | add <name> <email> <role> | role <name> <role> | "
+              "disable <name> | enable <name> | delete <name>    (role: viewer, operator, admin)")
+
+
+def user():
+    """Root on the server can always repair accounts here, whatever happened in the browser."""
+    if not store.load()["admin"]:
+        raise PanelError("err.not_setup")
+    action, args = (sys.argv[2], sys.argv[3:]) if len(sys.argv) > 2 else ("list", [])
+    if len(args) != {"list": 0, "add": 3, "role": 2, "disable": 1, "enable": 1, "delete": 1}.get(action, -1):
+        sys.exit(USER_USAGE)
+    if action == "add":
+        users.add(args[0], args[1], args[2], new_password())
+    elif action == "role":
+        users.change(args[0], role=args[1])
+    elif action in ("disable", "enable"):
+        users.change(args[0], disabled=action == "disable")
+    elif action == "delete":
+        users.delete(args[0])
+    for item in users.public():
+        off = f"  ({t('badge.disabled')})" if item["disabled"] else ""
+        print(f"  {item['username']:20} {item['role']:9} {item['email']}{off}")
 
 
 COMMANDS = {
@@ -175,10 +201,12 @@ COMMANDS = {
     "remove": remove,
     "remove-cloudflare": lambda: core.remove_cloudflare(log),
     "reset-password": reset_password,
+    "user": user,
     "code": lambda: print(store.setup_code() if not store.load()["admin"] else "-"),
     "is-setup": lambda: sys.exit(0 if store.load()["setup_done"] else 1),
 }
-READ_ONLY = {"status", "code", "is-setup", "installed"}
+# These do not touch services, so they need not wait for a running job (users have their own lock).
+NO_LOCK = {"status", "code", "is-setup", "installed", "user", "reset-password"}
 
 
 def main():
@@ -188,7 +216,7 @@ def main():
     if name not in COMMANDS:
         sys.exit("cfp " + " | ".join(c for c in COMMANDS if c not in ("is-setup", "installed", "remove-cloudflare")))
     try:
-        if name in READ_ONLY:
+        if name in NO_LOCK:
             COMMANDS[name]()
         else:
             with store.operation_lock():

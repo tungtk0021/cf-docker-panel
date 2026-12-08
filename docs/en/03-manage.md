@@ -58,6 +58,31 @@ The panel controls Docker, which is close to root. Publish it only with Access o
 sudo ./cfp reset-password
 ```
 
+## Users and roles
+
+The **Users** tab (admins only) adds users, changes roles, disables (the switch), resets passwords and deletes (tick to confirm). The account made at setup is the first admin.
+
+| Role | May |
+| --- | --- |
+| Admin | Everything |
+| Operator | Switch installed services on or off, back up, update images, repair, check for upgrades |
+| Viewer | See service status and links |
+
+- Everyone can change their own password.
+- Disabling, deleting, changing a role or resetting a password applies at once, to signed-in users too.
+- One enabled admin must remain; nobody can disable or delete themselves in the browser.
+- These are panel accounts only. A service gets the account of the admin who installs it; disabling or deleting a user here does **not** change accounts inside services.
+
+In the terminal (also the way back in if you are locked out):
+
+```bash
+sudo ./cfp user list
+sudo ./cfp user add lan lan@example.com operator
+sudo ./cfp user disable lan
+sudo ./cfp user role lan viewer
+sudo ./cfp reset-password lan
+```
+
 ## Terminal commands
 
 | Command | Effect |

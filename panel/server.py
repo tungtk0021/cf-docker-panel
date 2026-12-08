@@ -11,12 +11,40 @@ from http import HTTPStatus
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import auth, core, custom, docker, store, upgrade
+from . import auth, core, custom, docker, store, upgrade, users
 from .cloudflare import Cloudflare
 from .store import PanelError
 
 SESSIONS = auth.Sessions()
 PLAIN_HTTP = os.environ.get("CFP_HTTP") == "1"  # development only
+DUMMY_HASH = auth.hash_password("no such user")  # same work whether the name exists or not
+
+# Lowest role allowed to call each action. A path that is not listed does not exist.
+NEEDS = {
+    **dict.fromkeys(("/api/logout", "/api/lang", "/api/me/password"), "viewer"),
+    **dict.fromkeys(("/api/app/toggle", "/api/backup", "/api/repair", "/api/update", "/api/upgrade"), "operator"),
+    **dict.fromkeys(("/api/setup", "/api/zones", "/api/settings", "/api/app/install", "/api/app/configure",
+                     "/api/app/remove", "/api/custom/add", "/api/custom/delete", "/api/route/add",
+                     "/api/route/remove", "/api/users/add", "/api/users/update", "/api/users/delete"), "admin"),
+}
+
+
+def allowed(user, role):
+    return users.ROLES.index(user["role"]) >= users.ROLES.index(role)
+
+
+def current_user(session):
+    """Looked up on every request, so disabling, deleting or demoting applies at once."""
+    if not session:
+        return None
+    if not session["username"]:  # signed in with the setup code, before any account exists
+        return {"username": "", "email": "", "role": "admin"} if store.load()["admin"] is None else None
+    user = users.get(session["username"])
+    if not user or user["disabled"] or user["hash"] != session["stamp"]:
+        return None
+    return user
+
+
 STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
           "/style.css": ("style.css", "text/css")}
 
@@ -71,7 +99,8 @@ def languages():
     return found
 
 
-def overview(session):
+def overview(session, user):
+    admin = allowed(user, "admin")
     state = store.load()
     statuses = docker.statuses()
     apps = []
@@ -85,16 +114,20 @@ def overview(session):
         if item:
             entry.update(subdomain=item["subdomain"], access=item["access"], ready=item["ready"],
                          enabled=not item.get("disabled"))
-            if app.get("show_secret"):
+            if admin and app.get("show_secret"):
                 entry["secret"] = item["secret"]
         if app.get("system"):
             entry["installed"] = state["setup_done"]
         apps.append(entry)
     return {
-        "setup_done": state["setup_done"], "domain": state["domain"], "zone_id": state["zone_id"],
-        "access_emails": state["access_emails"], "panel": state["panel"], "apps": apps,
-        "routes": state["routes"], "has_token": bool(store.read_secret("cf_api_token")),
-        "admin": {k: v for k, v in (state["admin"] or {}).items() if k != "hash"},
+        "setup_done": state["setup_done"], "domain": state["domain"], "apps": apps,
+        "me": {k: user[k] for k in ("username", "email", "role")},
+        "users": users.public() if admin else [],
+        "zone_id": state["zone_id"] if admin else "",
+        "access_emails": state["access_emails"] if admin else [],
+        "panel": state["panel"] if admin else store.default_state()["panel"],
+        "routes": state["routes"] if admin else [],
+        "has_token": admin and bool(store.read_secret("cf_api_token")),
         "backups": sorted((p.name for p in store.BACKUPS.glob("backup-*.tar.gz")), reverse=True),
         "has_password": bool(session.get("password")), "job": JOB.snapshot(),
         "upgrade": upgrade.info(),
@@ -166,16 +199,17 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(404, {})
                 return self.send(200, json.loads((store.LANG_DIR / f"{code}.json").read_text()))
             session = SESSIONS.get(self.session_id())
+            user = current_user(session)
             if path == "/api/session":
                 state = store.load()
                 return self.send(200, {
-                    "first_run": state["admin"] is None, "logged_in": bool(session),
-                    "csrf": session["csrf"] if session else "", "lang": state["lang"],
+                    "first_run": state["admin"] is None, "logged_in": bool(user),
+                    "csrf": session["csrf"] if user else "", "lang": state["lang"],
                 })
-            if not session:
+            if not user:
                 return self.send(401, {"error": {"key": "err.login_required"}})
             if path == "/api/overview":
-                return self.send(200, overview(session))
+                return self.send(200, overview(session, user))
             if path == "/api/job":
                 return self.send(200, JOB.snapshot())
             return self.send(404, {})
@@ -188,10 +222,15 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/login":
                 return self.login(data)
             session = SESSIONS.get(self.session_id())
-            if not session or not hmac.compare_digest(
+            user = current_user(session)
+            if not user or not hmac.compare_digest(
                     session["csrf"], self.headers.get("X-CSRF-Token", "")):
                 return self.send(401, {"error": {"key": "err.login_required"}})
-            return self.action(self.path, data, session)
+            if self.path not in NEEDS:
+                return self.send(404, {})
+            if not allowed(user, NEEDS[self.path]):
+                return self.send(403, {"error": {"key": "err.forbidden"}})
+            return self.action(self.path, data, session, user)
         except PanelError as error:
             self.send(400, {"error": {"key": error.key, "params": error.params}})
 
@@ -199,29 +238,29 @@ class Handler(BaseHTTPRequestHandler):
         peer = self.client_address[0]
         if SESSIONS.locked(peer):
             return self.send(HTTPStatus.TOO_MANY_REQUESTS, {"error": {"key": "err.locked"}})
-        admin = store.load()["admin"]
+        first_run = store.load()["admin"] is None
         secret = str(data.get("password", ""))[:200]
-        if admin is None:
+        if first_run:
             ok = hmac.compare_digest(secret.strip().encode(), store.setup_code().encode())
-            username, password = "", ""
+            username, password, stamp = "", "", ""
         else:
-            username = str(data.get("username", "")).strip()
-            password_ok = auth.verify_password(secret, admin["hash"])
-            ok = password_ok and username in (admin["username"], admin["email"])
-            username, password = admin["username"], secret
+            user = users.find(str(data.get("username", "")).strip())
+            password_ok = auth.verify_password(secret, user["hash"] if user else DUMMY_HASH)
+            ok = bool(password_ok and user and not user["disabled"])
+            username, password, stamp = (user["username"], secret, user["hash"]) if ok else ("", "", "")
         if not ok:
             SESSIONS.fail(peer)
             return self.send(401, {"error": {"key": "err.bad_login"}})
-        sid = SESSIONS.create(username, password)
+        sid = SESSIONS.create(username, password, stamp)
         self.send(200, {"csrf": SESSIONS.get(sid)["csrf"]}, cookie=sid)
 
-    def action(self, path, data, session):
+    def action(self, path, data, session, user):
         state = store.load()
         if path == "/api/logout":
             SESSIONS.drop(self.session_id())
             return self.send(200, {}, cookie="")
         if path == "/api/lang":
-            if data.get("lang") in languages() and not JOB.running:
+            if allowed(user, "admin") and data.get("lang") in languages() and not JOB.running:
                 state["lang"] = data["lang"]
                 store.save(state)
             return self.send(200, {})
@@ -231,13 +270,33 @@ class Handler(BaseHTTPRequestHandler):
                 raise PanelError("err.no_token")
             return self.send(200, {"zones": Cloudflare(token).zones()})
 
+        if path == "/api/me/password":
+            if not auth.verify_password(str(data.get("current", ""))[:200], user.get("hash") or DUMMY_HASH):
+                raise PanelError("err.bad_password")
+            users.change(user["username"], password=data.get("password"))
+            session.update(password=str(data.get("password")), stamp=users.get(user["username"])["hash"])
+            return self.send(200, {})
+        if path.startswith("/api/users/"):
+            name = str(data.get("username", ""))
+            if path == "/api/users/add":
+                users.add(name, data.get("email"), data.get("role"), data.get("password"))
+            elif path == "/api/users/delete":
+                users.delete(name, user["username"])
+            else:
+                if name == user["username"] and data.get("password") is not None:
+                    raise PanelError("err.user_self")  # own password: /api/me/password
+                users.change(name, user["username"], data.get("role"), data.get("disabled"), data.get("password"))
+            return self.send(200, {"users": users.public()})
+
         if path == "/api/upgrade":
+            if data.get("choice") not in ("check", "later") and not allowed(user, "admin"):
+                return self.send(403, {"error": {"key": "err.forbidden"}})
             if data.get("choice") == "install" and JOB.running:
                 raise store.Busy()
             upgrade.choose(data.get("choice"))
             return self.send(200, upgrade.info())
 
-        account = {**(state["admin"] or {}), "password": session.get("password", "")}
+        account = {"username": user["username"], "email": user["email"], "password": session.get("password", "")}
         if path == "/api/setup":
             if state["setup_done"]:
                 raise PanelError("err.already_setup")
@@ -251,7 +310,8 @@ class Handler(BaseHTTPRequestHandler):
                 new["password"] = str(data.get("password", ""))
                 core.check_account(new)
                 auth.set_admin(new)
-                session.update(username=new["username"], password=new["password"])
+                session.update(username=new["username"], password=new["password"],
+                               stamp=users.get(new["username"])["hash"])
             JOB.start(lambda log: core.setup(data, log))
         elif path == "/api/app/install":
             JOB.start(lambda log: core.install_app(

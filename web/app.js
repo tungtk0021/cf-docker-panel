@@ -112,9 +112,10 @@ function loginView() {
 
 // --- first setup wizard ---------------------------------------------------
 function wizardView(data) {
-  const known = data.admin && data.admin.username;
-  const username = input({ value: known ? data.admin.username : "admin_user", disabled: !!known });
-  const email = input({ type: "email", value: known ? data.admin.email : "", disabled: !!known });
+  const account = data.me || data.admin || {};  // data.admin: a backend older than this page
+  const known = account.username;
+  const username = input({ value: known || "admin_user", disabled: !!known });
+  const email = input({ type: "email", value: known ? account.email : "", disabled: !!known });
   const password = input({ type: "password", autocomplete: "new-password" });
   const confirm = input({ type: "password", autocomplete: "new-password" });
   const generate = button("btn.generate", () => {
@@ -247,7 +248,8 @@ function upgradeCards(data, error) {
       if (window.confirm(t("confirm.upgrade"))) choose("install");
     });
     const name = info.version ? `${info.version} (${info.latest})` : info.latest;
-    noticeSlot.replaceChildren(...(info.show ? [card("title.upgrade", h("p", {}, h("strong", {}, name)),
+    const admin = roleOf(data) === "admin";
+    noticeSlot.replaceChildren(...(info.show && admin ? [card("title.upgrade", h("p", {}, h("strong", {}, name)),
       h("ul", { class: "muted" }, info.notes.map((line) => h("li", {}, line))),
       h("div", { class: "row" }, install(),
         button("btn.upgrade_skip", () => choose("skip"), "ghost"),
@@ -260,7 +262,7 @@ function upgradeCards(data, error) {
     lineSlot.replaceChildren(
       h("p", { class: "muted" }, t(state, { version: name, message: info.error })),
       h("div", { class: "row" }, button("btn.upgrade_check", () => choose("check"), "ghost"),
-        info.available && !info.show ? install() : ""));
+        info.available && !info.show && admin ? install() : ""));
   };
   draw(data.upgrade);
   // Wait until the caller has put the slot on the page. A failed check is not worth a message.
@@ -272,7 +274,13 @@ function upgradeCards(data, error) {
 let activeTab = "services";
 const openCards = new Set();
 
+// What the signed-in role may see. The server enforces the same; this only hides dead controls.
+// A backend older than this page sends no "me": it has a single account, the admin.
+const roleOf = (data) => (data.me ? data.me.role : "admin");
+const ROLES = ["viewer", "operator", "admin"];
+
 function serviceCard(app, data, error, overwrite) {
+  const admin = roleOf(data) === "admin";
   const installed = app.installed && app.ready;
   const off = installed && !app.enabled;
   let state = ["badge.not_installed", ""];
@@ -307,7 +315,9 @@ function serviceCard(app, data, error, overwrite) {
     watchJob();
   });
 
-  const power = input({ type: "checkbox", role: "switch", checked: installed && !off, disabled: app.required && installed,
+  // Operators switch installed services; installing one creates an account in it, so admins only.
+  const locked = (app.required && installed) || roleOf(data) === "viewer" || (!admin && !installed);
+  const power = input({ type: "checkbox", role: "switch", checked: installed && !off, disabled: locked,
     "aria-label": app.name });
   if (!power.disabled) power.dataset.action = "1";
   power.addEventListener("change", () => {
@@ -325,6 +335,7 @@ function serviceCard(app, data, error, overwrite) {
     node.append(h("a", { class: "url", href: url, target: "_blank", rel: "noreferrer" }, hostname(app.subdomain), " ↗"));
   }
   if (app.manual_account) node.append(h("p", { class: "warn" }, t("hint.manual_account")));
+  if (!admin) return node;
 
   const more = h("details", { open: openCards.has(app.id) }, h("summary", {}, t("btn.configure")));
   more.addEventListener("toggle", () => { more.open ? openCards.add(app.id) : openCards.delete(app.id); });
@@ -401,6 +412,82 @@ function addServiceCard(data, error, overwrite) {
   return h("div", { class: "card add" }, form);
 }
 
+function passwordField(key) {
+  const box = input({ type: "password", autocomplete: "new-password" });
+  const generate = button("btn.generate", () => { box.value = randomPassword(); box.type = "text"; }, "ghost");
+  return [box, h("div", {}, field(key, box, "hint.password"), generate)];
+}
+
+const roleSelect = (value) => h("select", { "aria-label": t("field.role") },
+  ROLES.map((role) => h("option", { value: role, selected: role === value }, t(`role.${role}`))));
+
+function accountSection(data, error) {
+  const me = data.me;
+  // Changes apply at once (no background job); redraw to show the result.
+  const send = (path, body, undo) => guard(error, async () => {
+    try {
+      await api(path, body);
+    } catch (failure) {
+      if (undo) undo();
+      throw failure;
+    }
+    await render();
+  });
+
+  const current = input({ type: "password", autocomplete: "current-password" });
+  const [next, nextField] = passwordField("field.new_password");
+  const done = h("p", { class: "muted" });
+  const mine = card("title.my_account",
+    h("p", { class: "muted" }, `${me.username} · ${me.email} · ${t(`role.${me.role}`)}`),
+    field("field.current_password", current), nextField,
+    h("div", { class: "row" }, button("btn.change_password", () => guard(error, async () => {
+      done.textContent = "";
+      await api("/api/me/password", { current: current.value, password: next.value });
+      current.value = next.value = "";
+      done.textContent = t("hint.password_changed");
+    }))), done);
+  if (me.role !== "admin") return h("section", {}, mine);
+
+  const rows = data.users.map((user) => {
+    const self = user.username === me.username;
+    const head = h("div", { class: "line" }, h("strong", {}, user.username),
+      h("span", { class: "muted break" }, user.email),
+      self ? h("span", { class: "badge" }, t("badge.you")) : null,
+      user.disabled ? h("span", { class: "badge" }, t("badge.disabled")) : null,
+      h("span", { class: "spacer" }));
+    if (self) return h("div", {}, head);
+    const role = roleSelect(user.role);
+    role.addEventListener("change", () => send("/api/users/update", { username: user.username, role: role.value },
+      () => { role.value = user.role; }));
+    const active = input({ type: "checkbox", role: "switch", checked: !user.disabled,
+      "aria-label": t("field.user_active") });
+    active.addEventListener("change", () => send("/api/users/update",
+      { username: user.username, disabled: !active.checked }, () => { active.checked = !active.checked; }));
+    head.append(role, active);
+    const [reset, resetField] = passwordField("field.new_password");
+    const [sure, sureLabel] = checkbox("confirm.delete_user");
+    const remove = button("btn.delete_user", () => send("/api/users/delete", { username: user.username }), "danger");
+    remove.disabled = true;
+    sure.addEventListener("change", () => { remove.disabled = !sure.checked; });
+    return h("div", {}, head, h("details", {}, h("summary", {}, t("btn.configure")),
+      resetField, h("div", { class: "row" }, button("btn.reset_password",
+        () => send("/api/users/update", { username: user.username, password: reset.value }), "ghost")),
+      sureLabel, h("div", { class: "row" }, remove)));
+  });
+
+  const name = input({});
+  const email = input({ type: "email" });
+  const role = roleSelect("viewer");
+  const [password, passwordRow] = passwordField("field.password");
+  return h("section", {},
+    card("title.users", h("p", { class: "muted" }, t("hint.roles")), rows),
+    card("title.add_user", h("div", { class: "fields" }, field("field.username", name), field("field.email", email),
+      field("field.role", role)), passwordRow,
+      h("div", { class: "row" }, button("btn.add_user", () => send("/api/users/add",
+        { username: name.value, email: email.value, role: role.value, password: password.value })))),
+    mine);
+}
+
 function stat(label, value, kind = "") {
   return h("div", { class: `stat ${kind}` }, h("div", { class: "stat-value" }, String(value)),
     h("div", { class: "stat-label" }, t(label)));
@@ -412,7 +499,9 @@ function dashboardView(data) {
   const [overwrite, overwriteLabel] = checkbox("field.overwrite_dns");
   const [routeOverwrite, routeOverwriteLabel] = checkbox("field.overwrite_dns");
   const upgradeError = h("p", { class: "error" });
-  const [upgradeNotice, upgradeLine] = upgradeCards(data, upgradeError);
+  const admin = roleOf(data) === "admin";
+  const operator = roleOf(data) !== "viewer";
+  const [upgradeNotice, upgradeLine] = operator ? upgradeCards(data, upgradeError) : [null, null];
 
   const real = data.apps.filter((a) => !a.system);
   const enabled = real.filter((a) => a.installed && a.ready && a.enabled);
@@ -425,15 +514,17 @@ function dashboardView(data) {
     stat("stat.version", t(info.available ? "stat.new" : info.checked_at && !info.error ? "stat.latest" : "stat.unknown"),
       info.available ? "accent" : ""));
 
-  const services = h("section", {}, h("p", { class: "muted" }, t("hint.toggle")), overwriteLabel,
+  const services = h("section", {}, h("p", { class: "muted" }, t("hint.toggle")), admin ? overwriteLabel : null,
     h("div", { class: "grid" }, data.apps.map((app) => serviceCard(app, data, error, overwrite))),
-    addServiceCard(data, error, overwrite));
+    admin ? addServiceCard(data, error, overwrite) : null);
 
   const routeSub = input({ placeholder: "app" });
   const routeZone = h("select", {}, h("option", { value: data.zone_id }, data.domain));
-  api("/api/zones", {}).then(({ zones }) => {
-    routeZone.replaceChildren(...zones.map((z) => h("option", { value: z.id, selected: z.id === data.zone_id }, z.name)));
-  }).catch((e) => { error.textContent = e.message; });
+  if (admin) {
+    api("/api/zones", {}).then(({ zones }) => {
+      routeZone.replaceChildren(...zones.map((z) => h("option", { value: z.id, selected: z.id === data.zone_id }, z.name)));
+    }).catch((e) => { error.textContent = e.message; });
+  }
   const service = input({ placeholder: "http://192.168.1.10:8080" });
   const [routeAccess, routeAccessLabel] = checkbox("field.access");
   const [noTls, noTlsLabel] = checkbox("field.no_tls_verify");
@@ -473,8 +564,14 @@ function dashboardView(data) {
     h("ul", { class: "muted mono" }, data.backups.map((name) => h("li", {}, `backups/${name}`))),
     upgradeLine, upgradeError));
 
-  const panels = { services, routes, security, maintenance };
-  const tabs = Object.keys(panels).map((name) => h("button", { type: "button", class: "tab" }, t(`tab.${name}`)));
+  const panels = {
+    services,
+    ...(admin ? { routes, security } : {}),
+    ...(operator ? { maintenance } : {}),
+    ...(data.me ? { users: accountSection(data, error) } : {}),
+  };
+  const label = (name) => t(name === "users" && !admin ? "tab.account" : `tab.${name}`);
+  const tabs = Object.keys(panels).map((name) => h("button", { type: "button", class: "tab" }, label(name)));
   const select = (name) => {
     activeTab = name;
     Object.entries(panels).forEach(([key, panel], index) => {
@@ -483,7 +580,7 @@ function dashboardView(data) {
     });
   };
   Object.keys(panels).forEach((name, index) => tabs[index].addEventListener("click", () => select(name)));
-  select(activeTab);
+  select(activeTab in panels ? activeTab : "services");
 
   $("view").className = "dashboard";
   $("view").replaceChildren(upgradeNotice, stats, h("nav", { class: "tabs" }, tabs), error, ...Object.values(panels));

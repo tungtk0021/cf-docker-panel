@@ -119,4 +119,6 @@ code { word-break:break-all; }
 #job-close { float:right; padding:0 9px; }
 #job-log { margin:0; padding-left:18px; font-size:13px; max-height:220px; overflow:auto; }
 
+.line select { width:auto; margin:0; }
+
 @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
