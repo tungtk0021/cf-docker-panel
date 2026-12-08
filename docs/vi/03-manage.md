@@ -94,6 +94,8 @@ Trên terminal:
 sudo ./cfp upgrade
 ```
 
+Terminal hỏi hai bước: **tải bản mới về** (hoặc bỏ qua, xem lại sau), rồi **cài ngay** hay cài sau. Tải về mà chưa cài thì panel vẫn chạy phần xử lý cũ cho tới khi khởi động lại, nhưng giao diện web đã là bản mới, nên cài sớm.
+
 Bộ cài không tự cài khi bạn chưa chọn, và dừng lại nếu mã nguồn có sửa đổi chưa commit. Nếu lỗi, xem log:
 
 ```bash

@@ -89,6 +89,8 @@ In the terminal:
 sudo ./cfp upgrade
 ```
 
+The terminal asks in two steps: **download the new version** (or skip it, or later), then **install now** or later. Downloaded but not installed, the panel keeps running the old backend until it restarts while the web interface is already new, so install soon.
+
 Nothing is installed until you choose it, and an upgrade stops if the code has uncommitted changes. If it fails, read the log:
 
 ```bash
