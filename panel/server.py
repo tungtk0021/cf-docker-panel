@@ -166,6 +166,14 @@ class Handler(BaseHTTPRequestHandler):
         cookie = SimpleCookie(self.headers.get("Cookie", ""))
         return cookie["cfp"].value if "cfp" in cookie else ""
 
+    def signed_in(self):
+        """(session, user). A void session is dropped, with the password it holds."""
+        session = SESSIONS.get(self.session_id())
+        user = current_user(session)
+        if session and not user:
+            SESSIONS.drop(self.session_id())
+        return session, user
+
     def body(self):
         length = int(self.headers.get("Content-Length") or 0)
         if not 0 <= length <= 65536:
@@ -198,8 +206,7 @@ class Handler(BaseHTTPRequestHandler):
                 if code not in languages():
                     return self.send(404, {})
                 return self.send(200, json.loads((store.LANG_DIR / f"{code}.json").read_text()))
-            session = SESSIONS.get(self.session_id())
-            user = current_user(session)
+            session, user = self.signed_in()
             if path == "/api/session":
                 state = store.load()
                 return self.send(200, {
@@ -221,8 +228,7 @@ class Handler(BaseHTTPRequestHandler):
             data = self.body()
             if self.path == "/api/login":
                 return self.login(data)
-            session = SESSIONS.get(self.session_id())
-            user = current_user(session)
+            session, user = self.signed_in()
             if not user or not hmac.compare_digest(
                     session["csrf"], self.headers.get("X-CSRF-Token", "")):
                 return self.send(401, {"error": {"key": "err.login_required"}})
@@ -236,7 +242,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def login(self, data):
         peer = self.client_address[0]
-        if SESSIONS.locked(peer):
+        login = str(data.get("username", "")).strip()[:200]
+        if SESSIONS.locked(peer, login):
             return self.send(HTTPStatus.TOO_MANY_REQUESTS, {"error": {"key": "err.locked"}})
         first_run = store.load()["admin"] is None
         secret = str(data.get("password", ""))[:200]
@@ -244,12 +251,12 @@ class Handler(BaseHTTPRequestHandler):
             ok = hmac.compare_digest(secret.strip().encode(), store.setup_code().encode())
             username, password, stamp = "", "", ""
         else:
-            user = users.find(str(data.get("username", "")).strip())
+            user = users.find(login)
             password_ok = auth.verify_password(secret, user["hash"] if user else DUMMY_HASH)
             ok = bool(password_ok and user and not user["disabled"])
             username, password, stamp = (user["username"], secret, user["hash"]) if ok else ("", "", "")
         if not ok:
-            SESSIONS.fail(peer)
+            SESSIONS.fail(peer, login)
             return self.send(401, {"error": {"key": "err.bad_login"}})
         sid = SESSIONS.create(username, password, stamp)
         self.send(200, {"csrf": SESSIONS.get(sid)["csrf"]}, cookie=sid)

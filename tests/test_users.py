@@ -144,6 +144,22 @@ class UsersTest(unittest.TestCase):
             self.assertEqual(caught.exception.key, "err.last_admin")
         self.assertFalse(users.path().exists())  # nothing was saved
 
+    def test_one_users_typos_do_not_lock_the_others_out(self):
+        self.team()
+        stranger = self.client()
+        for _ in range(auth.MAX_PER_PEER):
+            self.assertEqual(stranger.login("Viv", "wrong"), 401)
+        self.assertEqual(stranger.login("viv"), 429)
+        self.assertEqual(self.client().login("boss"), 200)
+
+    def test_a_void_session_is_forgotten(self):
+        self.team()
+        self.client("opal")
+        opal = self.client("opal")
+        users.delete("opal")
+        opal.call("GET", "/api/overview")
+        self.assertEqual(len(server.SESSIONS.items), 1)  # the other one goes when it is next used
+
     def test_change_own_password(self):
         self.team()
         viv = self.client("viv")

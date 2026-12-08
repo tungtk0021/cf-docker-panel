@@ -69,6 +69,8 @@ The **Users** tab (admins only) adds users, changes roles, disables (the switch)
 | Viewer | See service status and links |
 
 - Everyone can change their own password.
+- If the panel is published behind Cloudflare Access, add the new email under **Security → allowed emails**, or they cannot reach the sign-in page. That list also opens every service that has Access on.
+- An email cannot be edited; delete the user and add them again.
 - Disabling, deleting, changing a role or resetting a password applies at once, to signed-in users too.
 - One enabled admin must remain; nobody can disable or delete themselves in the browser.
 - These are panel accounts only. A service gets the account of the admin who installs it; disabling or deleting a user here does **not** change accounts inside services.

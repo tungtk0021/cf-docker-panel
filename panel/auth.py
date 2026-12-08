@@ -42,21 +42,22 @@ class Sessions:
 
     def __init__(self):
         self.items = {}
-        self.failures = []  # (time, peer)
+        self.failures = []  # (time, peer, login)
         self.lock = threading.Lock()
 
-    def locked(self, peer):
+    def locked(self, peer, login=""):
         with self.lock:
             cutoff = time.time() - WINDOW
             self.failures = [f for f in self.failures if f[0] > cutoff]
-            # Behind the tunnel all visitors share one peer address; the headers are
-            # not trusted because anyone on the local network could forge them.
-            return (sum(f[1] == peer for f in self.failures) >= MAX_PER_PEER
+            # Behind the tunnel all visitors share one peer address (the headers are not
+            # trusted, anyone on the local network could forge them), so count per name
+            # too: one user's typos must not lock the others out. MAX_TOTAL caps guessing.
+            return (sum(f[1:] == (peer, login.lower()) for f in self.failures) >= MAX_PER_PEER
                     or len(self.failures) >= MAX_TOTAL)
 
-    def fail(self, peer):
+    def fail(self, peer, login=""):
         with self.lock:
-            self.failures.append((time.time(), peer))
+            self.failures.append((time.time(), peer, login.lower()))
 
     def create(self, username, password="", stamp=""):
         """`stamp` is the password hash at sign-in: once it changes, the session is void."""

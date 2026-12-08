@@ -74,6 +74,8 @@ Tab **Người dùng** (chỉ quản trị thấy) để thêm, đổi vai trò,
 | Chỉ xem | Xem trạng thái và đường dẫn dịch vụ |
 
 - Ai cũng tự đổi được mật khẩu của mình.
+- Nếu trang quản lý được bảo vệ bằng Cloudflare Access, thêm email người mới ở **Bảo mật → email được phép**, nếu không họ không tới được trang đăng nhập. Danh sách này cũng mở mọi dịch vụ bật Access.
+- Không sửa được email; xóa người dùng rồi thêm lại.
 - Khóa, xóa, đổi vai trò hay đặt lại mật khẩu có hiệu lực ngay, kể cả với người đang đăng nhập.
 - Luôn phải còn một quản trị đang hoạt động; không ai tự khóa hay tự xóa mình trên web.
 - Tài khoản này chỉ của trang quản lý. Dịch vụ được cài mang tài khoản của quản trị bấm cài; khóa hay xóa người dùng ở đây **không** đổi tài khoản trong các dịch vụ.
