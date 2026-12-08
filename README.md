@@ -3,16 +3,15 @@
 Cài các dịch vụ Docker trên Ubuntu/Debian và đưa ra Internet qua Cloudflare Tunnel, cấu hình bằng web hoặc terminal.
 Self-host Docker services behind a Cloudflare Tunnel, configured from a web wizard or the terminal.
 
-```bash
-sudo apt-get update && sudo apt-get install -y git
-```
+Một lệnh cho cả cài mới lẫn đã có mã nguồn (có rồi thì `git pull`, chưa có thì `git clone`):
+One command, whether or not the code is already there (pull if it is, clone if not):
 
 ```bash
-sudo git clone https://github.com/tungtk0021/cf-docker-panel.git /opt/cf-docker-panel
-```
-
-```bash
-cd /opt/cf-docker-panel && sudo ./install.sh
+sudo bash -c 'set -e
+apt-get update && apt-get install -y git
+D=/opt/cf-docker-panel
+if [ -d $D/.git ]; then git -C $D pull --ff-only; else git clone https://github.com/tungtk0021/cf-docker-panel.git $D; fi
+$D/install.sh'
 ```
 
 Repo riêng tư thì thêm khóa SSH của máy vào **Deploy keys**, rồi clone bằng `git@github.com:tungtk0021/cf-docker-panel.git`.

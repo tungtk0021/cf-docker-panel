@@ -9,26 +9,26 @@
 
 Không cần mở cổng trên router hay gán IP công cộng.
 
-## Tải mã nguồn
+## Cài nhanh (một lệnh)
+
+Dùng được cho cả máy mới lẫn máy đã có mã nguồn: chưa có thì `git clone`, có rồi thì `git pull`, sau đó chạy bộ cài.
 
 ```bash
-sudo apt-get update && sudo apt-get install -y git
-```
-
-```bash
-sudo git clone https://github.com/tungtk0021/cf-docker-panel.git /opt/cf-docker-panel
-```
-
-```bash
-cd /opt/cf-docker-panel
+sudo bash -c 'set -e
+apt-get update && apt-get install -y git
+D=/opt/cf-docker-panel
+if [ -d $D/.git ]; then git -C $D pull --ff-only; else git clone https://github.com/tungtk0021/cf-docker-panel.git $D; fi
+$D/install.sh'
 ```
 
 Nếu repo để riêng tư, thêm khóa SSH của máy chủ (user chạy `sudo` là `root`) vào **Deploy keys** của repo, rồi thay địa chỉ bằng `git@github.com:tungtk0021/cf-docker-panel.git`.
 
 ## Chạy bộ cài
 
+Nếu đã có mã nguồn và không cần lấy bản mới:
+
 ```bash
-sudo ./install.sh
+cd /opt/cf-docker-panel && sudo ./install.sh
 ```
 
 Bộ cài sẽ:

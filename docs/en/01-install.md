@@ -9,26 +9,26 @@
 
 No router ports or public IP are needed.
 
-## Get the code
+## Quick install (one command)
+
+Works on a new server and where the code is already there: it clones or pulls, then runs the installer.
 
 ```bash
-sudo apt-get update && sudo apt-get install -y git
-```
-
-```bash
-sudo git clone https://github.com/tungtk0021/cf-docker-panel.git /opt/cf-docker-panel
-```
-
-```bash
-cd /opt/cf-docker-panel
+sudo bash -c 'set -e
+apt-get update && apt-get install -y git
+D=/opt/cf-docker-panel
+if [ -d $D/.git ]; then git -C $D pull --ff-only; else git clone https://github.com/tungtk0021/cf-docker-panel.git $D; fi
+$D/install.sh'
 ```
 
 If the repository is private, add the server's SSH key (`sudo` runs as `root`) to the repository's **Deploy keys**, then use `git@github.com:tungtk0021/cf-docker-panel.git` instead.
 
 ## Run the installer
 
+If the code is already there and you do not need a newer copy:
+
 ```bash
-sudo ./install.sh
+cd /opt/cf-docker-panel && sudo ./install.sh
 ```
 
 It checks the OS and clock, installs Docker if missing, builds and starts the panel, prints the address, certificate fingerprint and **setup code**, then asks whether to continue in the browser (Enter) or in the terminal (`2`).
