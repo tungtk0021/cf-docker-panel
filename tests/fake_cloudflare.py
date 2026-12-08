@@ -23,10 +23,14 @@ class Fake:
             tid = str(uuid.uuid4())
             self.tunnels[tid] = body["name"]
             return {"id": tid}
-        if m := re.fullmatch(r"/accounts/a1/cfd_tunnel/([^/]+)(/token|/configurations)?", path):
+        if m := re.fullmatch(r"/accounts/a1/cfd_tunnel/([^/]+)(/token|/configurations|/connections)?", path):
             tid, sub = m.groups()
             if tid not in self.tunnels:
                 return None
+            if method == "DELETE":
+                if sub != "/connections":
+                    del self.tunnels[tid]
+                return {}
             if sub == "/token":
                 return "fake-tunnel-token"
             if sub:

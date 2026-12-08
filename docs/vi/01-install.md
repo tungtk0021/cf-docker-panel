@@ -9,23 +9,20 @@
 
 Không cần mở cổng trên router hay gán IP công cộng.
 
-## Cài nhanh (một lệnh)
+## Tải hoặc cập nhật mã nguồn
 
-Dùng được cho cả máy mới lẫn máy đã có mã nguồn: chưa có thì `git clone`, có rồi thì `git pull`, sau đó chạy bộ cài.
+Dùng được cho cả máy mới lẫn máy đã có mã nguồn: chưa có thì `git clone`, có rồi thì `git pull`. Lệnh này chưa cài gì.
 
 ```bash
 sudo bash -c 'set -e
 apt-get update && apt-get install -y git
 D=/opt/cf-docker-panel
-if [ -d $D/.git ]; then git -C $D pull --ff-only; else git clone https://github.com/tungtk0021/cf-docker-panel.git $D; fi
-$D/install.sh'
+if [ -d $D/.git ]; then git -C $D pull --ff-only; else git clone https://github.com/tungtk0021/cf-docker-panel.git $D; fi'
 ```
 
 Nếu repo để riêng tư, thêm khóa SSH của máy chủ (user chạy `sudo` là `root`) vào **Deploy keys** của repo, rồi thay địa chỉ bằng `git@github.com:tungtk0021/cf-docker-panel.git`.
 
 ## Chạy bộ cài
-
-Nếu đã có mã nguồn và không cần lấy bản mới:
 
 ```bash
 cd /opt/cf-docker-panel && sudo ./install.sh
@@ -41,18 +38,26 @@ Bộ cài sẽ:
 
 ### Trang quản lý mở ở đâu
 
-| Máy chủ | Mặc định | Cách truy cập |
-| --- | --- | --- |
-| IP nội bộ (10.x, 192.168.x, 172.16–31.x) | mọi địa chỉ | `https://IP:8443` |
-| IP khác | chỉ chính máy đó | SSH tunnel theo lệnh bộ cài in ra, rồi mở `https://localhost:8443` |
+Bộ cài tự dò IP máy chủ:
 
-Đổi mặc định (được ghi nhớ cho các lần sau):
+| Máy chủ | Bộ cài làm gì | Cách truy cập |
+| --- | --- | --- |
+| IP nội bộ (10.x, 192.168.x, 172.16–31.x) | mở trên mọi địa chỉ | `https://IP:8443` |
+| IP khác | hỏi: chỉ máy chủ (Enter) hay mở theo IP | SSH tunnel theo lệnh được in ra, hoặc `https://IP:8443` |
+
+Đổi lại lúc nào cũng được, kể cả sau khi đã cài (lựa chọn được ghi nhớ):
 
 ```bash
-sudo CFP_BIND=0.0.0.0 CFP_PORT=9443 ./install.sh
+sudo CFP_BIND=0.0.0.0 ./install.sh
 ```
 
-`CFP_BIND=0.0.0.0` chỉ nên dùng trong mạng tin cậy.
+`0.0.0.0` là mở theo IP, chỉ nên dùng trong mạng tin cậy; `127.0.0.1` là chỉ máy chủ. Đổi cổng bằng `CFP_PORT=9443`. Nếu đã thiết lập xong, chạy lại bộ cài sẽ sao lưu và khởi động lại dịch vụ.
+
+Xem IP máy chủ:
+
+```bash
+ip -4 route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p'
+```
 
 Trình duyệt cảnh báo chứng chỉ vì chứng chỉ tự ký. Chọn **Advanced → Proceed**.
 

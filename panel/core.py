@@ -421,6 +421,38 @@ def backup(log):
     log("log.done")
 
 
+def remove_cloudflare(log):
+    """Delete what this install created on Cloudflare (used by uninstall.sh).
+    State is saved after each step, so it can be run again. Services, routes and the
+    token stay in the state, so a later install publishes them again."""
+    state = store.load()
+    tunnel, account = state["tunnel_id"], state["account_id"]
+    if not (tunnel or state["dns"] or state["access_apps"]):
+        log("log.done")
+        return
+    cf = client()
+    for host in list(state["dns"]):
+        log("log.dns_remove", hostname=host)
+        cf.remove_tunnel_record(state["dns"][host]["zone_id"], host, tunnel)
+        del state["dns"][host]
+        store.save(state)
+    if tunnel:
+        docker.write_env("cloudflared")
+        log("log.stop", app="cloudflared")
+        docker.compose("cloudflared", "down")
+        log("log.tunnel_delete")
+        cf.delete_tunnel(account, tunnel)
+        state["tunnel_id"] = ""
+        store.save(state)
+    # Access goes last: the names no longer resolve, so nothing is left unprotected.
+    for host in list(state["access_apps"]):
+        log("log.access_off", hostname=host)
+        cf.delete_access_app(account, state["access_apps"][host])
+        del state["access_apps"][host]
+        store.save(state)
+    log("log.done")
+
+
 def update(log):
     """Back up, then pull the versions pinned in apps/*/compose.yaml and recreate."""
     require_setup()

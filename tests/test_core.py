@@ -109,6 +109,18 @@ class CoreTest(unittest.TestCase):
         core.remove_route(store.load()["routes"][0]["id"], quiet)
         self.assertNotIn("nas.example.test", self.names())
 
+    def test_remove_cloudflare_deletes_only_ours_and_reinstall_restores(self):
+        self.fake.dns["other"] = {"id": "other", "name": "www.example.test", "type": "A", "content": "1.2.3.4"}
+        core.setup(self.payload(), quiet)
+        core.install_app("uptime-kuma", "status", True, ACCOUNT, quiet)
+        core.remove_cloudflare(quiet)
+        self.assertEqual(self.names(), ["www.example.test"])
+        self.assertEqual((self.fake.tunnels, self.fake.access), ({}, {}))
+        core.remove_cloudflare(quiet)  # running it again is harmless
+        core.up(quiet)
+        self.assertIn("status.example.test", self.names())
+        self.assertEqual(len(self.fake.access), 1)
+
     def test_rename_app_moves_dns(self):
         core.setup(self.payload(), quiet)
         core.configure_app("npm", "proxy", False, quiet)
@@ -220,6 +232,54 @@ class UpgradeScriptTest(unittest.TestCase):
         (self.server / "VERSION").write_text("mine\n")
         self.assertNotEqual(self.run_script("apply").returncode, 0)
         self.assertEqual((self.server / "VERSION").read_text(), "mine\n")
+
+
+@unittest.skipUnless(os.geteuid() == 0, "needs root")
+class UninstallScriptTest(unittest.TestCase):
+    """uninstall.sh with a stand-in docker that only records what it was asked to do."""
+
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+        shutil.copy(REPO / "uninstall.sh", self.root)
+        (self.root / ".env").write_text("CFP_PREFIX=cfptest\n")
+        for name in ("config", "data", "backups", "apps/npm", "bin", "units"):
+            (self.root / name).mkdir(parents=True)
+        (self.root / "units/cfptest-upgrade.path").write_text("x")
+        for name, body in (("docker", 'echo "$*" >> "$LOG"\n[ "$1" = compose ] && exit "${CF_EXIT:-0}"\n'
+                                      '[ "$1" = ps ] && echo id1\nexit 0'), ("systemctl", "exit 0")):
+            path = self.root / "bin" / name
+            path.write_text(f"#!/bin/sh\n{body}\n")
+            path.chmod(0o755)
+
+    def run_script(self, *args, **env):
+        env = {**os.environ, "PATH": f"{self.root / 'bin'}:{os.environ['PATH']}",
+               "LOG": str(self.root / "log"), "CFP_UNIT_DIR": str(self.root / "units"), **env}
+        return subprocess.run(["bash", str(self.root / "uninstall.sh"), *args], env=env,
+                              capture_output=True, text=True, stdin=subprocess.DEVNULL)
+
+    def calls(self):
+        return (self.root / "log").read_text()
+
+    def test_keeps_data_by_default(self):
+        self.assertEqual(self.run_script("--yes").returncode, 0)
+        self.assertIn("remove-cloudflare", self.calls())
+        self.assertIn("rm -f id1", self.calls())
+        self.assertIn("network rm cfptest_edge", self.calls())
+        self.assertFalse((self.root / "units/cfptest-upgrade.path").exists())
+        self.assertTrue((self.root / "data").exists())
+
+    def test_delete_data_and_keep_cloudflare(self):
+        self.assertEqual(self.run_script("--yes", "--delete-data", "--keep-cloudflare").returncode, 0)
+        self.assertNotIn("remove-cloudflare", self.calls())
+        for name in ("config", "data", "backups", ".env"):
+            self.assertFalse((self.root / name).exists(), name)
+
+    def test_nothing_removed_when_cloudflare_fails_or_unconfirmed(self):
+        self.assertNotEqual(self.run_script("--yes", "--delete-data", CF_EXIT="1").returncode, 0)
+        self.assertNotEqual(self.run_script().returncode, 0)  # no terminal, no --yes
+        self.assertNotIn("rm -f", self.calls())
+        self.assertTrue((self.root / "data").exists())
 
 
 class FilesTest(unittest.TestCase):

@@ -55,8 +55,19 @@ PORT="${CFP_PORT:-$(env_value CFP_PORT)}"; PORT="${PORT:-8443}"
 BIND="${CFP_BIND:-$(env_value CFP_BIND)}"
 LAN_IP="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n1)"
 if [[ -z "$BIND" ]]; then
-  # Private address: reachable from the local network. Public address: this machine only.
-  if [[ "$LAN_IP" =~ ^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.) ]]; then BIND=0.0.0.0; else BIND=127.0.0.1; fi
+  # Private address: reachable from the local network. Anything else: ask, default to this machine only.
+  if [[ "$LAN_IP" =~ ^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.) ]]; then
+    BIND=0.0.0.0
+  else
+    BIND=127.0.0.1
+    if [[ -t 0 && -n "$LAN_IP" ]]; then
+      printf '\nIP máy chủ / Server IP: %s (ngoài dải nội bộ / not a private range)\n' "$LAN_IP"
+      printf '[1] Chỉ mở trên máy chủ, truy cập qua SSH tunnel / Server only, use an SSH tunnel (Enter)\n'
+      printf '[2] Mở thẳng https://%s:%s - chỉ trong mạng tin cậy / Open by IP, trusted networks only\n' "$LAN_IP" "$PORT"
+      read -r -p "> " choice
+      [[ "$choice" != 2 ]] || BIND=0.0.0.0
+    fi
+  fi
 fi
 TZ_NAME="$(timedatectl show -p Timezone --value 2>/dev/null || echo UTC)"
 umask 077
@@ -69,7 +80,7 @@ TZ=${TZ_NAME:-UTC}
 CFP_SERVER_NAME=$(hostname -s)
 EOF
 umask 022
-chmod +x cfp install.sh upgrade.sh
+chmod +x cfp install.sh upgrade.sh uninstall.sh
 
 say "Dựng trang quản lý / Building the panel"
 docker network inspect "${PREFIX}_edge" >/dev/null 2>&1 || docker network create "${PREFIX}_edge" >/dev/null
@@ -99,9 +110,10 @@ fi
 
 if [[ "$BIND" == 127.0.0.1 ]]; then
   URL="https://localhost:$PORT"
-  printf '\nTừ máy của bạn, mở SSH tunnel / From your computer, open an SSH tunnel:\n  ssh -L %s:127.0.0.1:%s %s@%s\n' \
-    "$PORT" "$PORT" "${SUDO_USER:-root}" "${LAN_IP:-SERVER_IP}"
-  echo "Máy trong mạng nội bộ, muốn mở thẳng bằng IP? / Trusted LAN, open by IP instead?  sudo CFP_BIND=0.0.0.0 ./install.sh"
+  ssh_port="$(sshd -T 2>/dev/null | sed -n 's/^port //p' | head -n1 || true)"
+  printf '\nTừ máy của bạn, mở SSH tunnel / From your computer, open an SSH tunnel:\n  ssh -p %s -L %s:127.0.0.1:%s %s@%s\n' \
+    "${ssh_port:-22}" "$PORT" "$PORT" "${SUDO_USER:-root}" "${LAN_IP:-SERVER_IP}"
+  echo "Muốn mở thẳng bằng IP (mạng tin cậy)? Chạy lúc nào cũng được / Open by IP instead, any time:  sudo CFP_BIND=0.0.0.0 $ROOT/install.sh"
 else
   URL="https://${LAN_IP:-SERVER_IP}:$PORT"
 fi

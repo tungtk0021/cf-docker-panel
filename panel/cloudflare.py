@@ -59,6 +59,15 @@ class Cloudflare:
             raise
         return not result.get("deleted_at")
 
+    def delete_tunnel(self, account, tunnel):
+        base = f"/accounts/{account}/cfd_tunnel/{tunnel}"
+        try:
+            self.request("DELETE", f"{base}/connections")  # stale connections block deletion
+            self.request("DELETE", base)
+        except PanelError as error:
+            if error.params.get("status") != 404:
+                raise
+
     def tunnel_token(self, account, tunnel):
         return self.request("GET", f"/accounts/{account}/cfd_tunnel/{tunnel}/token")
 

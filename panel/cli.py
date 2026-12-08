@@ -144,6 +144,7 @@ COMMANDS = {
     "up": lambda: core.up(log),
     "backup": lambda: core.backup(log),
     "update": lambda: core.update(log),
+    "remove-cloudflare": lambda: core.remove_cloudflare(log),
     "reset-password": reset_password,
     "code": lambda: print(store.setup_code() if not store.load()["admin"] else "-"),
     "is-setup": lambda: sys.exit(0 if store.load()["setup_done"] else 1),
@@ -156,7 +157,7 @@ def main():
     load_text()
     name = sys.argv[1] if len(sys.argv) > 1 else "status"
     if name not in COMMANDS:
-        sys.exit("cfp " + " | ".join(c for c in COMMANDS if c != "is-setup"))
+        sys.exit("cfp " + " | ".join(c for c in COMMANDS if c not in ("is-setup", "remove-cloudflare")))
     try:
         if name in READ_ONLY:
             COMMANDS[name]()

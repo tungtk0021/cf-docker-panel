@@ -100,25 +100,24 @@ sudo journalctl -u cfp-upgrade.service
 
 ## Gỡ toàn bộ
 
-Chưa có lệnh gỡ tự động. Làm theo thứ tự:
-
-1. Sao lưu nếu cần.
-2. Trên trang quản lý: gỡ các dịch vụ tùy chọn và các tên miền đã gán.
-3. Dừng và xóa container:
-
 ```bash
-sudo docker ps -aq --filter "name=^cfp-" | xargs -r sudo docker rm -f
+sudo ./cfp uninstall
 ```
 
-4. Trên Cloudflare: xóa tunnel `cfp-...`, các bản ghi DNS còn lại và ứng dụng Access.
-5. Tắt kiểm tra bản mới:
+Lệnh hỏi xác nhận (gõ `yes`), rồi:
 
-```bash
-sudo systemctl disable --now cfp-upgrade.path cfp-upgrade-check.timer
-```
+1. Xóa tunnel, bản ghi DNS và ứng dụng Access do bộ này tạo. Bản ghi khác không bị đụng tới.
+2. Tắt lịch kiểm tra bản mới.
+3. Xóa các container, mạng `cfp_edge` và image của trang quản lý.
 
-```bash
-sudo rm /etc/systemd/system/cfp-upgrade*
-```
+**Dữ liệu và bản sao lưu được giữ lại**, trừ khi bạn gõ `DELETE` ở câu hỏi tiếp theo. Giữ dữ liệu thì chạy lại `sudo ./install.sh` là khôi phục, gồm cả tên miền (tunnel mới được tạo).
 
-6. Xóa thư mục dự án và mạng `cfp_edge`.
+Docker, image các dịch vụ và thư mục mã nguồn không bị xóa.
+
+| Tùy chọn | Tác dụng |
+| --- | --- |
+| `--yes` | không hỏi |
+| `--delete-data` | xóa luôn `config/`, `data/`, `backups/`, `.env` |
+| `--keep-cloudflare` | không đụng tới Cloudflare (ví dụ đã chuyển sang máy khác) |
+
+Nếu bước Cloudflare lỗi, chưa có gì trên máy bị xóa: sửa lỗi rồi chạy lại.

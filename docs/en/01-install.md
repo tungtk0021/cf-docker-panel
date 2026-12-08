@@ -9,23 +9,20 @@
 
 No router ports or public IP are needed.
 
-## Quick install (one command)
+## Download or update the code
 
-Works on a new server and where the code is already there: it clones or pulls, then runs the installer.
+Works on a new server and where the code is already there: it clones or pulls. It does not install anything.
 
 ```bash
 sudo bash -c 'set -e
 apt-get update && apt-get install -y git
 D=/opt/cf-docker-panel
-if [ -d $D/.git ]; then git -C $D pull --ff-only; else git clone https://github.com/tungtk0021/cf-docker-panel.git $D; fi
-$D/install.sh'
+if [ -d $D/.git ]; then git -C $D pull --ff-only; else git clone https://github.com/tungtk0021/cf-docker-panel.git $D; fi'
 ```
 
 If the repository is private, add the server's SSH key (`sudo` runs as `root`) to the repository's **Deploy keys**, then use `git@github.com:tungtk0021/cf-docker-panel.git` instead.
 
 ## Run the installer
-
-If the code is already there and you do not need a newer copy:
 
 ```bash
 cd /opt/cf-docker-panel && sudo ./install.sh
@@ -35,18 +32,28 @@ It checks the OS and clock, installs Docker if missing, builds and starts the pa
 
 ### Where the panel listens
 
-| Server address | Default | How to reach it |
-| --- | --- | --- |
-| Private (10.x, 192.168.x, 172.16–31.x) | all interfaces | `https://IP:8443` |
-| Anything else | the server only | SSH tunnel as printed, then `https://localhost:8443` |
+The installer detects the server IP:
 
-Override (remembered afterwards):
+| Server address | What the installer does | How to reach it |
+| --- | --- | --- |
+| Private (10.x, 192.168.x, 172.16–31.x) | listens on all interfaces | `https://IP:8443` |
+| Anything else | asks: server only (Enter) or open by IP | SSH tunnel as printed, or `https://IP:8443` |
+
+You can change it any time, also after installing (the choice is remembered):
 
 ```bash
-sudo CFP_BIND=0.0.0.0 CFP_PORT=9443 ./install.sh
+sudo CFP_BIND=0.0.0.0 ./install.sh
 ```
 
-Use `CFP_BIND=0.0.0.0` only on a trusted network. The browser warns about the self-signed certificate: choose **Advanced → Proceed**.
+`0.0.0.0` opens by IP, for trusted networks only; `127.0.0.1` is the server only. Change the port with `CFP_PORT=9443`. Once setup is done, running the installer again backs up and restarts the services.
+
+Show the server IP:
+
+```bash
+ip -4 route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p'
+```
+
+The browser warns about the self-signed certificate: choose **Advanced → Proceed**.
 
 ## Web wizard
 

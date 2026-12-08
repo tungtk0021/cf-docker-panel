@@ -132,5 +132,6 @@
   "hint.upgrade_error": "Could not check for upgrades: {message}",
   "hint.upgrade_failed": "The last upgrade failed. On the server run: sudo ./cfp upgrade",
   "cli.upgrade_available": "Version {version} is available. On the server run: sudo ./cfp upgrade",
-  "link.token_docs": "Cloudflare's token guide"
+  "link.token_docs": "Cloudflare's token guide",
+  "log.tunnel_delete": "Deleting the tunnel"
 }

@@ -3,41 +3,50 @@
 Cài các dịch vụ Docker trên Ubuntu/Debian và đưa ra Internet qua Cloudflare Tunnel, cấu hình bằng web hoặc terminal.
 Self-host Docker services behind a Cloudflare Tunnel, configured from a web wizard or the terminal.
 
-Một lệnh cho cả cài mới lẫn đã có mã nguồn (có rồi thì `git pull`, chưa có thì `git clone`):
-One command, whether or not the code is already there (pull if it is, clone if not):
+**1. Tải hoặc cập nhật mã nguồn** (có rồi thì `git pull`, chưa có thì `git clone`):
+**1. Download or update the code** (pull if it is there, clone if not):
 
 ```bash
 sudo bash -c 'set -e
 apt-get update && apt-get install -y git
 D=/opt/cf-docker-panel
-if [ -d $D/.git ]; then git -C $D pull --ff-only; else git clone https://github.com/tungtk0021/cf-docker-panel.git $D; fi
-$D/install.sh'
+if [ -d $D/.git ]; then git -C $D pull --ff-only; else git clone https://github.com/tungtk0021/cf-docker-panel.git $D; fi'
 ```
 
 Repo riêng tư thì thêm khóa SSH của máy vào **Deploy keys**, rồi clone bằng `git@github.com:tungtk0021/cf-docker-panel.git`.
 For a private repo, add the server's SSH key to **Deploy keys**, then clone `git@github.com:tungtk0021/cf-docker-panel.git`.
 
-Chạy lại lệnh này để nâng cấp, hoặc sau khi chép thư mục sang máy khác.
-Run it again to upgrade, or after copying the folder to a new server.
+**2. Cài đặt / Install**
+
+```bash
+cd /opt/cf-docker-panel && sudo ./install.sh
+```
+
+Chạy lại bước 2 để áp dụng bản mới, hoặc sau khi chép thư mục sang máy khác.
+Run step 2 again to apply a new version, or after copying the folder to a new server.
 
 ### IP ngoài dải nội bộ / Non-private server IP
 
-Nếu IP máy chủ không thuộc 10.x, 192.168.x hay 172.16–31.x, trang quản lý mặc định chỉ mở trên chính máy đó. Chọn một trong hai cách:
-If the server IP is not in 10.x, 192.168.x or 172.16–31.x, the panel listens on the server itself only. Pick one:
+Bộ cài tự dò IP máy chủ. Nếu IP không thuộc 10.x, 192.168.x hay 172.16–31.x, nó hỏi bạn chọn một trong hai cách (Enter = cách 1).
+The installer detects the server IP. Outside 10.x, 192.168.x and 172.16–31.x it asks which of two ways you want (Enter = the first).
 
-- SSH tunnel từ máy của bạn, rồi mở `https://localhost:8443` (đổi `22` nếu SSH dùng cổng khác).
-  Open an SSH tunnel from your computer, then browse to `https://localhost:8443` (replace `22` if SSH uses another port).
+1. SSH tunnel: bộ cài in sẵn lệnh có đúng IP và cổng SSH; chạy trên máy của bạn rồi mở `https://localhost:8443`.
+   SSH tunnel: the installer prints the command with the right IP and SSH port; run it on your computer, then open `https://localhost:8443`.
+2. Mở thẳng `https://IP:8443`, chỉ trong mạng tin cậy:
+   Open `https://IP:8443` directly, trusted networks only:
 
-  ```bash
-  ssh -p 22 -L 8443:127.0.0.1:8443 root@SERVER_IP
-  ```
+   ```bash
+   cd /opt/cf-docker-panel && sudo CFP_BIND=0.0.0.0 ./install.sh
+   ```
 
-- Chỉ trong mạng tin cậy: mở thẳng bằng `https://SERVER_IP:8443`.
-  Trusted networks only: open `https://SERVER_IP:8443` directly.
+**Đổi sau khi đã cài vẫn được:** chạy lại lệnh trên bất cứ lúc nào; quay về cách 1 thì dùng `CFP_BIND=127.0.0.1`. Lựa chọn được ghi nhớ. Nếu đã thiết lập xong, chạy lại sẽ sao lưu và khởi động lại các dịch vụ.
+**You can change this later:** run it any time; use `CFP_BIND=127.0.0.1` to go back. The choice is remembered. Once setup is done, running it again also backs up and restarts the services.
 
-  ```bash
-  sudo CFP_BIND=0.0.0.0 ./install.sh
-  ```
+Xem IP máy chủ / Show the server IP:
+
+```bash
+ip -4 route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p'
+```
 
 ## Cloudflare API token
 
@@ -64,6 +73,7 @@ Chi tiết / Details: [Tiếng Việt](docs/vi/02-cloudflare.md) · [English](do
 | `sudo ./cfp update` | Sao lưu rồi cập nhật dịch vụ |
 | `sudo ./cfp upgrade` | Kiểm tra bản mới của bộ này: cài, bỏ qua hoặc xem lại sau |
 | `sudo ./cfp reset-password` | Đổi mật khẩu trang quản lý |
+| `sudo ./cfp uninstall` | Gỡ bộ này (giữ dữ liệu, trừ khi bạn chọn xóa) |
 
 ## Chuyển máy / Move to another server
 

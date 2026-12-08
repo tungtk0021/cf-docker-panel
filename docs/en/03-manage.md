@@ -95,25 +95,24 @@ sudo journalctl -u cfp-upgrade.service
 
 ## Uninstall
 
-There is no automatic uninstaller.
-
-1. Back up if needed.
-2. In the panel, remove optional services and mappings.
-3. Remove the containers:
-
 ```bash
-sudo docker ps -aq --filter "name=^cfp-" | xargs -r sudo docker rm -f
+sudo ./cfp uninstall
 ```
 
-4. In Cloudflare, delete the `cfp-...` tunnel, remaining DNS records and Access applications.
-5. Turn the upgrade check off:
+It asks for confirmation (type `yes`), then:
 
-```bash
-sudo systemctl disable --now cfp-upgrade.path cfp-upgrade-check.timer
-```
+1. Deletes the tunnel, DNS records and Access applications this install created. Other records are left alone.
+2. Turns the upgrade check off.
+3. Removes the containers, the `cfp_edge` network and the panel image.
 
-```bash
-sudo rm /etc/systemd/system/cfp-upgrade*
-```
+**Data and backups are kept** unless you type `DELETE` at the next question. With data kept, `sudo ./install.sh` brings everything back, domains included (a new tunnel is created).
 
-6. Delete the project folder and the `cfp_edge` network.
+Docker, the service images and the code folder are not removed.
+
+| Option | Effect |
+| --- | --- |
+| `--yes` | no questions |
+| `--delete-data` | also delete `config/`, `data/`, `backups/`, `.env` |
+| `--keep-cloudflare` | leave Cloudflare alone (for example after moving to another server) |
+
+If the Cloudflare step fails, nothing on the server has been removed: fix it and run again.
