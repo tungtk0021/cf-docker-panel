@@ -238,5 +238,11 @@
   "cli.cancelled": "Đã hủy.",
   "hint.storage_postgres": "Dữ liệu: PostgreSQL dùng chung",
   "hint.storage_sqlite": "Dữ liệu: SQLite riêng (cài từ trước)",
-  "badge.service": "Của dịch vụ"
+  "badge.service": "Của dịch vụ",
+  "app.ssh.desc": "Terminal SSH vào máy này từ bất cứ đâu, sau lớp Cloudflare Access. Tắt đi chỉ đóng đường từ ngoài vào.",
+  "field.ssh_port": "Cổng SSH",
+  "hint.ssh_port": "Đổi cổng SSH thật của máy, cả trong mạng nội bộ.",
+  "confirm.ssh_port": "Chuyển máy chủ SSH của máy này sang cổng {port}?",
+  "log.ssh_port": "SSH giờ nghe ở cổng {port}",
+  "err.ssh_port": "Chưa đổi được cổng SSH: {message}"
 }

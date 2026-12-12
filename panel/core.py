@@ -13,7 +13,7 @@ import socket
 import tarfile
 import time
 
-from . import databases, docker, provision, store
+from . import databases, docker, hostssh, provision, store
 from .cloudflare import Cloudflare
 from .store import PanelError
 
@@ -70,16 +70,19 @@ def all_hostnames(state):
     apps = docker.catalog()
     wanted = {}
 
-    def add(host, zone, service, access, no_tls=False):
+    def add(host, zone, service, access, no_tls=False, kind="self_hosted"):
         if host in wanted:
             raise PanelError("err.hostname_used", hostname=host)
-        wanted[host] = {"zone_id": zone, "service": service, "access": access, "no_tls_verify": no_tls}
+        wanted[host] = {"zone_id": zone, "service": service, "access": access, "no_tls_verify": no_tls,
+                        "access_type": kind}
 
     for app_id, item in state["apps"].items():
         if item.get("ready") and not item.get("disabled") and app_id in apps \
                 and not apps[app_id].get("internal"):
+            app = apps[app_id]
             add(fqdn(item["subdomain"], state["domain"]), state["zone_id"],
-                f"http://{app_id}:{apps[app_id]['port']}", item.get("access", False))
+                f"{app.get('scheme', 'http')}://{app_id}:{app['port']}", item.get("access", False),
+                kind=app.get("access_type", "self_hosted"))
     for route in state["routes"]:
         if route.get("disabled"):
             continue
@@ -105,7 +108,7 @@ def sync(state, log, overwrite=False):
                 raise PanelError("err.access_needs_email")
             log("log.access_on", hostname=host)
             state["access_apps"][host] = cf.put_access_app(
-                account, host, state["access_emails"], state["access_apps"].get(host))
+                account, host, state["access_emails"], state["access_apps"].get(host), item["access_type"])
             store.save(state)
 
     rules = []
@@ -177,7 +180,12 @@ def start_app(state, app_id, log, pull=False):
     item = state["apps"].get(app_id, {})
     hostname = fqdn(item["subdomain"], state["domain"]) if item.get("subdomain") else ""
     prepare_dirs(app)
-    docker.write_env(app_id, hostname, item.get("secret", ""), database_env(app, item.get("secret", "")))
+    extra_env = database_env(app, item.get("secret", ""))
+    if app.get("host_ssh"):
+        item["ssh_port"] = hostssh.port()  # it may have been changed on the machine itself
+        store.save(state)
+        extra_env["CFP_SSH_PORT"] = item["ssh_port"]
+    docker.write_env(app_id, hostname, item.get("secret", ""), extra_env)
     # Services built from a git repository have nothing to pull: rebuild them instead.
     slow = {"timeout": 3600} if app.get("build") else {}
     if pull:
@@ -322,7 +330,23 @@ def install_app(app_id, subdomain, access, account, log, overwrite=False):
     log("log.done")
 
 
-def configure_app(app_id, subdomain, access, log, overwrite=False):
+def change_ssh_port(state, item, value, log):
+    """Move the machine's sshd, and every custom route that pointed at the old port with it."""
+    value = str(value).strip()
+    if not (value.isdigit() and (int(value) == 22 or 1024 <= int(value) <= 65535)):
+        raise PanelError("err.ssh_port", message="22, 1024-65535")
+    old = hostssh.port()
+    if int(value) == old:
+        return
+    item["ssh_port"] = hostssh.port(int(value))
+    log("log.ssh_port", port=item["ssh_port"])
+    for route in state["routes"]:
+        if route["service"] == f"ssh://host.docker.internal:{old}":
+            route["service"] = f"ssh://host.docker.internal:{item['ssh_port']}"
+    store.save(state)
+
+
+def configure_app(app_id, subdomain, access, log, overwrite=False, ssh_port=None):
     state = require_setup()
     item = state["apps"].get(app_id)
     app = docker.catalog().get(app_id)
@@ -334,6 +358,8 @@ def configure_app(app_id, subdomain, access, log, overwrite=False):
     if not overwrite:
         check_conflicts(client(), state, public_hosts(state, item))
     store.save(state)
+    if ssh_port and app.get("host_ssh"):
+        change_ssh_port(state, item, ssh_port, log)
     if not item.get("disabled"):
         start_app(state, app_id, log)
     sync(state, log, overwrite)

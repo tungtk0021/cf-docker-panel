@@ -1,0 +1,1 @@
+{"name": "SSH", "order": 2, "subdomain": "ssh", "port": 2222, "scheme": "ssh", "access_type": "ssh", "require_access": true, "host_ssh": true, "data_dirs": []}

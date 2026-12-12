@@ -1,0 +1,16 @@
+# Passes the tunnel on to the SSH server of the machine itself. Stopping it closes SSH from
+# outside; SSH on the local network is not touched.
+services:
+  ssh:
+    image: alpine/socat:1.8.0.3
+    restart: unless-stopped
+    user: "65534:65534"
+    # default only so that "stop" can read this file; start always sets the real port
+    command: ["TCP-LISTEN:2222,fork,reuseaddr", "TCP:host.docker.internal:${CFP_SSH_PORT:-22}"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    security_opt: ["no-new-privileges:true"]
+    networks: [edge]
+networks:
+  edge:
+    external: true
+    name: ${CFP_NETWORK:?}

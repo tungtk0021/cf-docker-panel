@@ -85,6 +85,12 @@ Chi tiết / Details: [Tiếng Việt](docs/vi/02-cloudflare.md) · [English](do
 
 `config/` chứa token Cloudflare và `data/` chứa dữ liệu: coi bản sao lưu như mật khẩu, không đưa lên Git.
 
+## SSH service
+
+Turn on **SSH** to reach the machine's own SSH server from anywhere, through a browser terminal behind Cloudflare Access (Access is always on for it). Switching it off closes that path only; SSH on the local network keeps working.
+
+**SSH port** under *Configure* moves the SSH server of the machine itself. To do that the panel starts a short-lived privileged container; a configuration that does not work is put back. With `CFP_APPS` set, add `ssh` to it.
+
 ## Cấu trúc / Layout
 
 ```

@@ -107,11 +107,11 @@ class Cloudflare:
                 self.request("DELETE", f"/zones/{zone}/dns_records/{record['id']}")
 
     # --- Access (Zero Trust) ---------------------------------------------
-    def put_access_app(self, account, hostname, emails, app_id=None):
+    def put_access_app(self, account, hostname, emails, app_id=None, kind="self_hosted"):
         body = {
             "name": f"cf-docker-panel {hostname}",
             "domain": hostname,
-            "type": "self_hosted",
+            "type": kind,  # "ssh" gives the terminal in the browser
             "session_duration": "24h",
             "policies": [{
                 "name": f"allow {hostname}",

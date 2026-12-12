@@ -48,6 +48,7 @@ const card = (title, ...children) => h("div", { class: "card" }, title ? h("h2",
 const ICONS = {
   cloudflared: "M17.5 19H7a5 5 0 1 1 .9-9.9A6 6 0 0 1 19.4 11 4 4 0 0 1 17.5 19Z",
   portainer: "M12 3 3 7.5v9L12 21l9-4.5v-9L12 3Zm-9 4.5 9 4.5 9-4.5M12 12v9",
+  ssh: "M4 5h16v14H4V5Zm3 4 3 3-3 3m6 0h4",
   npm: "M4 7h11m0 0-3-3m3 3-3 3M20 17H9m0 0 3 3m-3-3 3-3",
   "uptime-kuma": "M3 12h4l3-8 4 16 3-8h4",
   dozzle: "M4 5h16v14H4V5Zm4 5 3 2-3 2m5 1h4",
@@ -311,7 +312,9 @@ function serviceCard(app, data, error, overwrite) {
 
   const sub = input({ value: app.installed ? app.subdomain : app.default_subdomain });
   const [access, accessLabel] = checkbox("field.access", !!app.access || app.require_access, app.require_access);
-  const body = () => ({ id: app.id, subdomain: sub.value, access: access.checked, overwrite_dns: overwrite.checked });
+  const sshPort = app.host_ssh && installed ? input({ value: app.ssh_port || "", inputmode: "numeric" }) : null;
+  const body = () => ({ id: app.id, subdomain: sub.value, access: access.checked, overwrite_dns: overwrite.checked,
+    ssh_port: sshPort ? sshPort.value.trim() : "" });
   const send = (path, payload, undo) => guard(error, async () => {
     try {
       await api(path, payload);
@@ -356,8 +359,12 @@ function serviceCard(app, data, error, overwrite) {
       button("btn.show", () => { secret.textContent = app.secret; }, "ghost"), " ", secret));
   }
   if (!app.internal) more.append(field("field.subdomain", sub), accessLabel);
+  if (sshPort) more.append(field("field.ssh_port", sshPort), h("p", { class: "muted" }, t("hint.ssh_port")));
   const actions = h("div", { class: "row" });
-  if (installed && !app.internal) actions.append(button("btn.save", () => send("/api/app/configure", body())));
+  if (installed && !app.internal) actions.append(button("btn.save", () => {
+    const moved = sshPort && sshPort.value.trim() !== String(app.ssh_port || "");
+    if (!moved || window.confirm(t("confirm.ssh_port", { port: sshPort.value.trim() }))) send("/api/app/configure", body());
+  }));
   if (app.installed && !app.required) {
     const [wipe, wipeLabel] = checkbox("field.delete_data");
     actions.append(button("btn.remove", () => {

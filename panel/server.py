@@ -120,6 +120,8 @@ def overview(session, user):
                 entry["storage"] = "postgres" if (store.DATA / app_id / ".postgres").exists() else "sqlite"
             if admin and app.get("show_secret"):
                 entry["secret"] = item["secret"]
+        if app.get("host_ssh"):
+            entry.update(host_ssh=True, ssh_port=(item or {}).get("ssh_port"))
         if app.get("system"):
             entry["installed"] = state["setup_done"]
         apps.append(entry)
@@ -345,7 +347,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/app/configure":
             JOB.start(lambda log: core.configure_app(
                 data.get("id"), data.get("subdomain"), data.get("access"), log,
-                bool(data.get("overwrite_dns"))))
+                bool(data.get("overwrite_dns")), data.get("ssh_port")))
         elif path == "/api/app/toggle":
             JOB.start(lambda log: core.set_enabled(data.get("id"), bool(data.get("enabled")), log))
         elif path == "/api/custom/add":

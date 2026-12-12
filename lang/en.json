@@ -238,5 +238,11 @@
   "cli.cancelled": "Cancelled.",
   "hint.storage_postgres": "Data: shared PostgreSQL",
   "hint.storage_sqlite": "Data: its own SQLite (installed earlier)",
-  "badge.service": "Service's own"
+  "badge.service": "Service's own",
+  "app.ssh.desc": "SSH terminal to this machine from anywhere, behind Cloudflare Access. Switching it off closes it from outside only.",
+  "field.ssh_port": "SSH port",
+  "hint.ssh_port": "This changes the SSH port of the machine itself, also on the local network.",
+  "confirm.ssh_port": "Move the SSH server of this machine to port {port}?",
+  "log.ssh_port": "SSH now listens on port {port}",
+  "err.ssh_port": "SSH port not changed: {message}"
 }

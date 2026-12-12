@@ -65,6 +65,37 @@ class CoreTest(unittest.TestCase):
             core.setup(self.payload(), quiet)
         self.assertEqual(self.names(), ["portainer.example.test"])
 
+    def test_ssh_service_switches_and_moves_port(self):
+        port = [23979]
+
+        def fake_port(new=None):
+            port[0] = new or port[0]
+            return port[0]
+
+        with mock.patch.object(core.hostssh, "port", fake_port):
+            core.setup(self.payload(), quiet)
+            core.add_route({"subdomain": "old", "zone_id": "z1",
+                            "service": "ssh://host.docker.internal:23979"}, quiet)
+            core.install_app("ssh", "shell", False, ACCOUNT, quiet)
+            rules = {r.get("hostname"): r["service"] for r in self.ingress()}
+            self.assertEqual(rules["shell.example.test"], "ssh://ssh:2222")
+            types = {a["domain"]: a["type"] for a in self.fake.access.values()}
+            self.assertEqual(types["shell.example.test"], "ssh")  # Access forced on, browser terminal
+
+            core.set_enabled("ssh", False, quiet)
+            self.assertNotIn("shell.example.test", self.names())
+            core.set_enabled("ssh", True, quiet)
+            self.assertIn("shell.example.test", self.names())
+
+            core.configure_app("ssh", "shell", True, quiet, ssh_port="2200")
+            self.assertEqual(port[0], 2200)
+            rules = {r.get("hostname"): r["service"] for r in self.ingress()}
+            self.assertEqual(rules["old.example.test"], "ssh://host.docker.internal:2200")
+            for bad in ("80", "70000", "22; reboot"):
+                with self.assertRaises(PanelError):
+                    core.configure_app("ssh", "shell", True, quiet, ssh_port=bad)
+            self.assertEqual(port[0], 2200)
+
     def test_setup_publishes_required_apps_only(self):
         core.setup(self.payload(), quiet)
         self.assertEqual(self.names(), ["npm.example.test", "portainer.example.test"])
