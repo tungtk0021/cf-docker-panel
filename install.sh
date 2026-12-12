@@ -69,6 +69,7 @@ if [[ -z "$BIND" ]]; then
     fi
   fi
 fi
+APPS="${CFP_APPS:-$(env_value CFP_APPS)}"
 TZ_NAME="$(timedatectl show -p Timezone --value 2>/dev/null || echo UTC)"
 umask 077
 cat > .env <<EOF
@@ -76,6 +77,7 @@ CFP_ROOT=$ROOT
 CFP_PREFIX=$PREFIX
 CFP_BIND=$BIND
 CFP_PORT=$PORT
+CFP_APPS=$APPS
 TZ=${TZ_NAME:-UTC}
 CFP_SERVER_NAME=$(hostname -s)
 EOF

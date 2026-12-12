@@ -9,6 +9,7 @@ services:
     environment:
       CFP_ROOT: ${CFP_ROOT:?}
       CFP_PREFIX: ${CFP_PREFIX:?}
+      CFP_APPS: ${CFP_APPS:-}
       TZ: ${TZ:-UTC}
       CFP_SERVER_NAME: ${CFP_SERVER_NAME:-server}
     volumes:

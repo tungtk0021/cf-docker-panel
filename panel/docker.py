@@ -10,11 +10,15 @@ from .store import PanelError
 def catalog():
     """Every folder in apps/ with an app.json is a service. No code change needed to add one."""
     apps = {}
+    # CFP_APPS keeps a small server small: only these built-in services (and the tunnel) exist.
+    only = [name for name in os.environ.get("CFP_APPS", "").split(",") if name]
     for folder, custom in ((store.APPS_DIR, False), (store.CUSTOM_APPS, True)):
         for meta_file in folder.glob("*/app.json"):
             if meta_file.parent.name in apps:
                 continue  # a built-in service wins over a user one with the same name
             meta = json.loads(meta_file.read_text())
+            if only and not (custom or meta.get("system") or meta_file.parent.name in only):
+                continue
             meta.update(id=meta_file.parent.name, custom=custom)
             apps[meta["id"]] = meta
     return dict(sorted(apps.items(), key=lambda item: (item[1].get("order", 99), item[0])))

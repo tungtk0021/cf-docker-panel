@@ -59,6 +59,12 @@ class CoreTest(unittest.TestCase):
     def ingress(self):
         return self.fake.ingress[store.load()["tunnel_id"]]
 
+    def test_cfp_apps_limits_the_catalog(self):
+        with mock.patch.dict(os.environ, {"CFP_APPS": "portainer"}):
+            self.assertEqual(list(docker.catalog()), ["cloudflared", "portainer"])
+            core.setup(self.payload(), quiet)
+        self.assertEqual(self.names(), ["portainer.example.test"])
+
     def test_setup_publishes_required_apps_only(self):
         core.setup(self.payload(), quiet)
         self.assertEqual(self.names(), ["npm.example.test", "portainer.example.test"])

@@ -22,6 +22,14 @@ if [ -d $D/.git ]; then git -C $D pull --ff-only; else git clone https://github.
 
 Nếu repo để riêng tư, thêm khóa SSH của máy chủ (user chạy `sudo` là `root`) vào **Deploy keys** của repo, rồi thay địa chỉ bằng `git@github.com:tungtk0021/cf-docker-panel.git`.
 
+## Máy ít RAM: chỉ cài vài dịch vụ
+
+```bash
+cd /opt/cf-docker-panel && sudo CFP_APPS=portainer ./install.sh
+```
+
+Chỉ các dịch vụ được liệt kê (cách nhau bằng dấu phẩy) và Cloudflare Tunnel tồn tại; dịch vụ bắt buộc khác như Nginx Proxy Manager, PostgreSQL bị bỏ qua. Lựa chọn được ghi vào `.env`.
+
 ## Chạy bộ cài
 
 ```bash
