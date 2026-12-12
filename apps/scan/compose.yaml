@@ -1,0 +1,16 @@
+# The admin page of smb-scan-server, which runs on the machine itself (install it first).
+# Stopping this closes the page from outside only; scanning and the local network are not touched.
+services:
+  scan:
+    image: alpine/socat:1.8.0.3
+    restart: unless-stopped
+    user: "65534:65534"
+    # shortcut: ADMIN_PORT of smb-scan-server is fixed at its default, make it a setting if someone changes it
+    command: ["TCP-LISTEN:8080,fork,reuseaddr", "TCP:host.docker.internal:8081"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    security_opt: ["no-new-privileges:true"]
+    networks: [edge]
+networks:
+  edge:
+    external: true
+    name: ${CFP_NETWORK:?}

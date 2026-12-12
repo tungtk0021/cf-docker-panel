@@ -1,0 +1,1 @@
+{"name": "Scan server", "order": 3, "subdomain": "scan", "port": 8080, "path": "/admin/", "data_dirs": []}

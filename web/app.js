@@ -49,6 +49,7 @@ const ICONS = {
   cloudflared: "M17.5 19H7a5 5 0 1 1 .9-9.9A6 6 0 0 1 19.4 11 4 4 0 0 1 17.5 19Z",
   portainer: "M12 3 3 7.5v9L12 21l9-4.5v-9L12 3Zm-9 4.5 9 4.5 9-4.5M12 12v9",
   ssh: "M4 5h16v14H4V5Zm3 4 3 3-3 3m6 0h4",
+  scan: "M4 8V5h4m8 0h4v3M4 16v3h4m8 0h4v-3M3 12h18",
   npm: "M4 7h11m0 0-3-3m3 3-3 3M20 17H9m0 0 3 3m-3-3 3-3",
   "uptime-kuma": "M3 12h4l3-8 4 16 3-8h4",
   dozzle: "M4 5h16v14H4V5Zm4 5 3 2-3 2m5 1h4",

@@ -244,5 +244,6 @@
   "hint.ssh_port": "This changes the SSH port of the machine itself, also on the local network.",
   "confirm.ssh_port": "Move the SSH server of this machine to port {port}?",
   "log.ssh_port": "SSH now listens on port {port}",
-  "err.ssh_port": "SSH port not changed: {message}"
+  "err.ssh_port": "SSH port not changed: {message}",
+  "app.scan.desc": "Admin page of the scan server on this machine (smb-scan-server must be installed). Switching it off closes it from outside only."
 }

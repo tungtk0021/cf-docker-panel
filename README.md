@@ -85,6 +85,10 @@ Chi tiết / Details: [Tiếng Việt](docs/vi/02-cloudflare.md) · [English](do
 
 `config/` chứa token Cloudflare và `data/` chứa dữ liệu: coi bản sao lưu như mật khẩu, không đưa lên Git.
 
+## Scan server service
+
+Publishes the admin page of [smb-scan-server](https://github.com/tungtk0021/smb-scan-server) running on the same machine. Pick it during the first setup or switch it on later; no custom domain mapping is needed. With `CFP_APPS` set, add `scan` to it.
+
 ## SSH service
 
 Turn on **SSH** to reach the machine's own SSH server from anywhere, through a browser terminal behind Cloudflare Access (Access is always on for it). Switching it off closes that path only; SSH on the local network keeps working.

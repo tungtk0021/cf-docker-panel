@@ -244,5 +244,6 @@
   "hint.ssh_port": "Đổi cổng SSH thật của máy, cả trong mạng nội bộ.",
   "confirm.ssh_port": "Chuyển máy chủ SSH của máy này sang cổng {port}?",
   "log.ssh_port": "SSH giờ nghe ở cổng {port}",
-  "err.ssh_port": "Chưa đổi được cổng SSH: {message}"
+  "err.ssh_port": "Chưa đổi được cổng SSH: {message}",
+  "app.scan.desc": "Trang quản trị máy chủ scan trên máy này (phải cài smb-scan-server trước). Tắt đi chỉ đóng đường từ ngoài vào."
 }

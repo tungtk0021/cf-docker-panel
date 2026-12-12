@@ -96,6 +96,15 @@ class CoreTest(unittest.TestCase):
                     core.configure_app("ssh", "shell", True, quiet, ssh_port=bad)
             self.assertEqual(port[0], 2200)
 
+    def test_scan_service_is_chosen_at_setup_and_switches(self):
+        core.setup(self.payload(apps={"scan": {"subdomain": "box-scan"}}), quiet)
+        rules = {r.get("hostname"): r["service"] for r in self.ingress()}
+        self.assertEqual(rules["box-scan.example.test"], "http://scan:8080")
+        core.set_enabled("scan", False, quiet)
+        self.assertNotIn("box-scan.example.test", self.names())
+        core.set_enabled("scan", True, quiet)
+        self.assertIn("box-scan.example.test", self.names())
+
     def test_setup_publishes_required_apps_only(self):
         core.setup(self.payload(), quiet)
         self.assertEqual(self.names(), ["npm.example.test", "portainer.example.test"])
