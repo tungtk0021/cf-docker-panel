@@ -586,7 +586,8 @@ function dashboardView(data) {
     stat("stat.version", t(info.available ? "stat.new" : info.checked_at && !info.error ? "stat.latest" : "stat.unknown"),
       info.available ? "accent" : ""));
 
-  const services = h("section", {}, h("p", { class: "muted" }, t("hint.toggle")), admin ? overwriteLabel : null,
+  const services = h("section", {},
+    h("div", { class: "toolbar" }, h("p", { class: "muted" }, t("hint.toggle")), admin ? overwriteLabel : null),
     h("div", { class: "grid" }, data.apps.map((app) => serviceCard(app, data, error, overwrite))),
     admin ? addServiceCard(data, error, overwrite) : null);
 
@@ -732,7 +733,7 @@ async function boot() {
 
 (async () => {
   const theme = (name) => { document.documentElement.dataset.theme = name; };
-  theme(localStorage.getItem("theme") || "dark");
+  theme(localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
   $("theme").addEventListener("click", () => {
     const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
     localStorage.setItem("theme", next);
