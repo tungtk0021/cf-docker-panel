@@ -356,6 +356,8 @@ class Handler(BaseHTTPRequestHandler):
             JOB.start(lambda log: core.remove_app(data.get("id"), bool(data.get("delete_data")), log))
         elif path == "/api/route/add":
             JOB.start(lambda log: core.add_route(data, log))
+        elif path == "/api/route/toggle":
+            JOB.start(lambda log: core.set_route_enabled(data.get("id"), bool(data.get("enabled")), log))
         elif path == "/api/route/remove":
             JOB.start(lambda log: core.remove_route(data.get("id"), log))
         elif path == "/api/settings":

@@ -34,6 +34,8 @@
   "btn.install": "Cài đặt",
   "btn.save": "Lưu",
   "btn.remove": "Gỡ",
+  "btn.route_on": "Bật",
+  "btn.route_off": "Tắt",
   "btn.show": "Hiện",
   "btn.add_route": "Thêm tên miền",
   "btn.update": "Cập nhật dịch vụ",

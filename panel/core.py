@@ -81,6 +81,8 @@ def all_hostnames(state):
             add(fqdn(item["subdomain"], state["domain"]), state["zone_id"],
                 f"http://{app_id}:{apps[app_id]['port']}", item.get("access", False))
     for route in state["routes"]:
+        if route.get("disabled"):
+            continue
         add(route["hostname"], route["zone_id"], route["service"], route["access"], route["no_tls_verify"])
     panel = state["panel"]
     if panel["publish"]:
@@ -413,6 +415,18 @@ def add_route(payload, log):
         raise PanelError("err.access_needs_email")
     store.save(state)
     sync(state, log, overwrite)
+    log("log.done")
+
+
+def set_route_enabled(route_id, enabled, log):
+    """Turn one mapping off (DNS and tunnel route go away) or back on."""
+    state = require_setup()
+    route = next((r for r in state["routes"] if r["id"] == route_id), None)
+    if not route:
+        raise PanelError("err.service")
+    route["disabled"] = not enabled
+    store.save(state)
+    sync(state, log)
     log("log.done")
 
 

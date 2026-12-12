@@ -596,6 +596,8 @@ function dashboardView(data) {
     h("a", { href: `https://${r.hostname}`, target: "_blank", rel: "noreferrer" }, r.hostname),
     h("span", { class: "muted" }, "→"), h("code", {}, r.service),
     r.access ? h("span", { class: "badge" }, "Access") : null, h("span", { class: "spacer" }),
+    r.disabled ? h("span", { class: "badge" }, t("badge.disabled")) : null,
+    button(r.disabled ? "btn.route_on" : "btn.route_off", () => run("/api/route/toggle", { id: r.id, enabled: !!r.disabled })),
     button("btn.remove", () => {
       if (window.confirm(t("confirm.remove", { app: r.hostname }))) run("/api/route/remove", { id: r.id });
     }, "danger")));

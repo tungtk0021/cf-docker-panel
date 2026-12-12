@@ -34,6 +34,8 @@
   "btn.install": "Install",
   "btn.save": "Save",
   "btn.remove": "Remove",
+  "btn.route_on": "Turn on",
+  "btn.route_off": "Turn off",
   "btn.show": "Show",
   "btn.add_route": "Add mapping",
   "btn.update": "Update services",
